@@ -52,7 +52,11 @@ Out of scope:
 - a signed-in member reading data of another member: Carbure is one household whose
   members share all its data, by design (see
   [One household, shared data](https://carbure.org/securite/#un-foyer-des-donnees-partagees));
-- attacks that need an administrator account or access to the server (`data/`);
+- attacks that need an administrator account or access to the server (`data/`). Note that
+  `data/woob` holds the bank credentials, in plaintext unless their encryption is enabled,
+  and the woob sessions, so a backup of it must be protected like the credentials
+  themselves: see
+  [Bank credentials and backups](https://carbure.org/securite/#identifiants-bancaires-et-sauvegardes);
 - denial of service by volume, and reports of scanners without a demonstrated impact.
 
 ## Security measures
