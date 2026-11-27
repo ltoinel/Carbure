@@ -35,6 +35,12 @@ keeps track of what was done).
       that reads `session` in the answer of `PUT /user` goes back to its login screen after
       changing its own password.
 
+- [ ] **Release notes of the MCP token in the URL (#536, #537)**: `?token=` on `/api/mcp`
+      is refused after the upgrade (setting off by default): an agent configured with it
+      must move to the `Authorization` header or OAuth, or an administrator turns **Allow the
+      token in the URL** back on in the AI agents tab; tokens already pasted in a URL should
+      be revoked and created again.
+
 - [ ] **Release 1.12.0 — changelog (#391)**: add the `1.12.0` section to `docs/changelog.md`
       and `docs/changelog.en.md` (features, fixes, migrations to apply: split, tags, insights
       shown, …); from now on, the upgrade notes of each release go there, not in
