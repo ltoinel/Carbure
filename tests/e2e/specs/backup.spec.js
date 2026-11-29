@@ -84,7 +84,7 @@ test('an administrator exports chosen datasets, then restores them from the ZIP'
     await page.locator('#backup-file').setInputFiles(zip);
     const files = page.locator('fieldset.backup-datasets').filter({ hasText: tr('backupImportChoose') }).locator('.backup-dataset');
     await expect(files).toHaveCount(6);
-    await expect(files.filter({ hasText: 'rules.json' })).toContainText(tr('backupRows', { count: SEED.rules }));
+    await expect(files.filter({ has: page.locator('input[data-file="rules.json"]') })).toContainText(tr('backupRows', { count: SEED.rules }));
     // The insights are not imported
     await page.locator('input[data-file="insights.json"]').uncheck();
 
