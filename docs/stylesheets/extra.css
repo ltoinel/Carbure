@@ -363,7 +363,7 @@
 
 /* ===== Header: mobile apps and Docker Hub image (overrides/partials/source.html) ===== */
 
-/* Store links: the icon alone in the same white pill as the demo link */
+/* Store and Facebook links: the icon alone in the same white pill as the demo link */
 .carbure-store {
   padding: 0.25rem 0.5rem;
 }
@@ -375,7 +375,7 @@
 }
 
 /* Not enough room next to the search box: the Docker block is shown in the header from
-   1600 px, the store links from 1220 px; below 76.25em both are in the menu drawer */
+   1600 px, the store and Facebook links from 1220 px; below 76.25em both are in the menu drawer */
 @media screen and (min-width: 60em) and (max-width: 99.99em) {
   .md-header__source .carbure-docker {
     display: none;

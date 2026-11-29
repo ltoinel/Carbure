@@ -1,5 +1,5 @@
 {#-
-  Theme override: the links to the online demo, to the Discord server and to the mobile apps
+  Theme override: the links to the online demo, to the Discord server, to the Facebook page and to the mobile apps
   (App Store, Google Play), the GitHub link of Material 9.7 (partials/source.html), then the
   Docker Hub image with its pull count (read at build time by overrides/hooks/docker_pulls.py).
   Shown in the header from 60em and in the menu drawer below.
@@ -17,6 +17,13 @@
   </span>
   Discord
 </a>
+{% if config.extra.facebook_url %}
+<a href="{{ config.extra.facebook_url }}" title="{{ 'Carbure on Facebook' if english else 'Carbure sur Facebook' }}" aria-label="Facebook" class="carbure-demo carbure-store">
+  <span class="carbure-demo__icon md-icon">
+    {% include ".icons/fontawesome/brands/facebook.svg" %}
+  </span>
+</a>
+{% endif %}
 <a href="{{ config.extra.app_store_url }}" title="{{ 'Carbure on the App Store (iPhone)' if english else 'Carbure sur l\'App Store (iPhone)' }}" aria-label="App Store (iPhone)" class="carbure-demo carbure-store">
   <span class="carbure-demo__icon md-icon">
     {% include ".icons/fontawesome/brands/apple.svg" %}

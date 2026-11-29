@@ -124,6 +124,7 @@ plugins:
             generator: false
             demo_url: https://demo.carbure.org/
             discord_url: https://discord.gg/QsxYw4Rx9D
+            facebook_url: https://www.facebook.com/profile.php?id=61597107538831
             app_store_url: https://apps.apple.com/fr/app/carbure/id6824057363
             play_store_url: https://play.google.com/store/apps/details?id=org.carbure.app
             docker_image: ltoinel/carbure
@@ -137,6 +138,9 @@ plugins:
               - icon: fontawesome/brands/youtube
                 link: https://www.youtube.com/@carbure-org
                 name: "Carbure videos on YouTube"
+              - icon: fontawesome/brands/facebook
+                link: https://www.facebook.com/profile.php?id=61597107538831
+                name: "Carbure on Facebook"
   # No external CDN: the fonts (Google Fonts) and any other external asset are
   # downloaded at build time and served with the site
   - privacy
@@ -144,10 +148,11 @@ plugins:
 # No "Made with Material for MkDocs" in the footer
 extra:
   generator: false
-  # Online demo, Discord server, mobile apps and Docker Hub image, linked from the header
+  # Online demo, Discord server, Facebook page, mobile apps and Docker Hub image, linked from the header
   # (overrides/partials/source.html); the pull count comes from overrides/hooks/docker_pulls.py
   demo_url: https://demo.carbure.org/
   discord_url: https://discord.gg/QsxYw4Rx9D
+  facebook_url: https://www.facebook.com/profile.php?id=61597107538831
   app_store_url: https://apps.apple.com/fr/app/carbure/id6824057363
   play_store_url: https://play.google.com/store/apps/details?id=org.carbure.app
   docker_image: ltoinel/carbure
@@ -161,6 +166,9 @@ extra:
     - icon: fontawesome/brands/youtube
       link: https://www.youtube.com/@carbure-org
       name: "Vidéos de Carbure sur YouTube"
+    - icon: fontawesome/brands/facebook
+      link: https://www.facebook.com/profile.php?id=61597107538831
+      name: "Carbure sur Facebook"
 
 # Docker Hub pull count of the header, read at build time; no source map of the theme published
 hooks:
