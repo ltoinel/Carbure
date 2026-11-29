@@ -117,6 +117,32 @@ class SessionCookieTest extends DatabaseTestCase
         $this->assertSame('Camille', Db::queryOne("SELECT firstname FROM users WHERE id = ?", "i", self::USER)['firstname']);
     }
 
+    public function testAReadWithTheCookieFromAnotherSiteIsRefused()
+    {
+        // Some GET routes act (sync, update of woob, token revealed): a site on the same
+        // domain (same-site) is refused as another site (#560)
+        $this->portalLogin('user', 'userpass');
+        foreach (['cross-site' => 401, 'same-site' => 401, 'none' => 200, 'same-origin' => 200, 'SAME-ORIGIN' => 200] as $site => $status) {
+            $_SERVER['HTTP_SEC_FETCH_SITE'] = $site;
+            $this->assertSame($status, $this->httpStatus('GET', '/user/me'), $site);
+        }
+        // A browser without fetch metadata: allowed, as before
+        unset($_SERVER['HTTP_SEC_FETCH_SITE']);
+        $this->assertSame(200, $this->httpStatus('GET', '/user/me'));
+    }
+
+    public function testAReadWithTheHeaderFromAnotherSiteIsAllowed()
+    {
+        // A token in the Authorization header is not sent by the browser on its own
+        $this->loginAs(self::USER);
+        $_SERVER['HTTP_SEC_FETCH_SITE'] = 'cross-site';
+        try {
+            $this->assertSame(200, $this->httpStatus('GET', '/user/me'));
+        } finally {
+            unset($_SERVER['HTTP_SEC_FETCH_SITE']);
+        }
+    }
+
     public function testAWriteWithTheHeaderNeedsNoOrigin()
     {
         $this->loginAs(self::USER);

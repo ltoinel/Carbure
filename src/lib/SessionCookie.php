@@ -88,19 +88,24 @@ final class SessionCookie {
 
     /**
      * Whether a request authenticated by the cookie may run (protection against the
-     * requests forged by another site, on top of SameSite=Strict): a read always; a write
-     * only when the browser says it comes from the portal itself (Sec-Fetch-Site:
-     * same-origin), or when its Origin is the address of the server.
+     * requests forged by another site, on top of SameSite=Strict, which lets through the
+     * requests of a site on the same domain, e.g. another application of the NAS):
+     * - a read unless the browser says it comes from another site (Sec-Fetch-Site:
+     *   same-site or cross-site): some GET routes act (sync, update of woob, the
+     *   synchronization token revealed, #560); an address typed in the browser (none) or a
+     *   browser that does not send the header is allowed;
+     * - a write only when the browser says it comes from the portal itself (Sec-Fetch-Site:
+     *   same-origin), or when its Origin is the address of the server.
      *
      * @return bool
      */
     public static function originAllowed(): bool
     {
         $method = strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'));
-        if (in_array($method, ['GET', 'HEAD', 'OPTIONS'], true)) {
-            return true;
-        }
         $site = Webservice::getHeader('Sec-Fetch-Site');
+        if (in_array($method, ['GET', 'HEAD', 'OPTIONS'], true)) {
+            return $site === null || in_array(strtolower($site), ['same-origin', 'none'], true);
+        }
         if ($site !== null) {
             return strtolower($site) === 'same-origin';
         }

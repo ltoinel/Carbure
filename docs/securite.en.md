@@ -23,7 +23,11 @@ icon: material/shield-lock-outline
     - **Forged requests (CSRF)**: on top of `SameSite=Strict`, a write (`POST`, `PUT`,
       `DELETE`) authenticated by the cookie must come from the portal itself:
       `Sec-Fetch-Site: same-origin`, or else an `Origin` header equal to the host of the
-      server (`Host`, `X-Forwarded-Host` or `public_url`). Otherwise: `401`.
+      server (`Host`, `X-Forwarded-Host` or `public_url`). Otherwise: `401`. A read
+      (`GET`) is refused too when the browser says it comes from another site
+      (`Sec-Fetch-Site: same-site` or `cross-site`): some of them act (sync, woob update),
+      and `SameSite=Strict` lets a site of the same domain through (another application
+      of the NAS).
     - **Sign-out**: `POST /user/logout` removes the cookie (public route, also for an
       expired session). After a password change or "sign out everywhere", the portal gets
       its new cookie instead of a token.

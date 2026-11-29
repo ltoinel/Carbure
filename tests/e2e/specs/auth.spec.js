@@ -55,6 +55,8 @@ test('a write with the session cookie from another site is refused', async ({ ad
         expect((await forged.get('/api/user/me')).status()).toBe(200);
         expect((await forged.post('/api/category', { data: { name: 'Forged' }, headers: { Origin: 'https://evil.example' } })).status()).toBe(401);
         expect((await forged.post('/api/category', { data: { name: 'Forged' }, headers: { 'Sec-Fetch-Site': 'cross-site' } })).status()).toBe(401);
+        // A GET that acts, from a site on the same domain (#560)
+        expect((await forged.get('/api/user/me', { headers: { 'Sec-Fetch-Site': 'same-site' } })).status()).toBe(401);
     } finally {
         await forged.dispose();
     }

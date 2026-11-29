@@ -24,7 +24,11 @@ icon: material/shield-lock-outline
     - **Requêtes forgées (CSRF)** : en plus de `SameSite=Strict`, une écriture (`POST`,
       `PUT`, `DELETE`) authentifiée par le cookie doit venir du portail lui-même :
       `Sec-Fetch-Site: same-origin`, ou à défaut un en-tête `Origin` égal à l'hôte du
-      serveur (`Host`, `X-Forwarded-Host` ou `public_url`). Sinon : `401`.
+      serveur (`Host`, `X-Forwarded-Host` ou `public_url`). Sinon : `401`. Une lecture
+      (`GET`) est refusée de même quand le navigateur la dit venue d'un autre site
+      (`Sec-Fetch-Site: same-site` ou `cross-site`) : certaines agissent (synchronisation,
+      mise à jour de woob), et `SameSite=Strict` laisse passer un site du même domaine
+      (une autre application du NAS).
     - **Déconnexion** : `POST /user/logout` supprime le cookie (route publique, pour une
       session déjà expirée aussi). Après un changement de mot de passe ou « se déconnecter
       partout », le portail reçoit son nouveau cookie au lieu d'un jeton.

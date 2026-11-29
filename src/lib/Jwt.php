@@ -209,7 +209,7 @@ final class Jwt {
             return null;
         }
         if (!SessionCookie::originAllowed()) {
-            Logger::warn("Session cookie refused: write request from another origin");
+            Logger::warn("Session cookie refused: request from another site or origin");
             return null;
         }
         self::$viaCookie = true;
