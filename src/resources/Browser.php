@@ -94,6 +94,35 @@ final class Browser {
     }
 
     /**
+     * Web browsers of every user, for the administrators (Administration → Devices,
+     * #576), the last used first.
+     *
+     * @return list<array<string, mixed>> id, user_id, username, label (User-Agent),
+     *               created_at, last_login
+     */
+    public static function all(): array
+    {
+        if (!self::available()) {
+            return [];
+        }
+        return Db::select("SELECT b.id, b.user_id, u.username, b.label, b.created_at, b.last_login
+            FROM user_browser b JOIN users u ON u.id = b.user_id
+            ORDER BY b.last_login DESC, b.id DESC", "")->fetch_all(MYSQLI_ASSOC);
+    }
+
+    /**
+     * Forget a browser of any user (administrators): listed again at its next login, its
+     * session is not closed.
+     *
+     * @param int $id The browser
+     * @return bool True if forgotten, false if it does not exist
+     */
+    public static function forget(int $id): bool
+    {
+        return self::available() && Db::execute("DELETE FROM user_browser WHERE id = ?", "i", $id)->affected_rows > 0;
+    }
+
+    /**
      * Record the browser of the request at a login of a user: the one of its cookie, or a
      * new one (new cookie); its label and last login updated, the cookie renewed. The
      * browsers of the user unused for DAYS days are forgotten. Nothing before the migration.

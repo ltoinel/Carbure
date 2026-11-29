@@ -1278,6 +1278,17 @@ Address of the API given to the mobile apps by the QR code of **My devices**:
 `id`: deletes a device of the logged-in user (it will no longer receive
 notifications). 404 if the device does not exist or belongs to another user.
 
+### `GET /device/all`, `DELETE /device/all?id=&kind=` (administrators)
+
+Every device of the platform (tab **Administration → Devices**), the last used first:
+`kind` (`mobile` for an app, `browser` for a web browser), `id`, `user_id`, `username`,
+`name` (name of the device, or User-Agent of the browser), `platform` (`ios`, `android`;
+`null` for a browser), `model`, `os_version`, `app_version`, `push` (a notification token
+is known: the token itself is not given), `created_at` (browser: first login),
+`last_login`. `DELETE` removes a device of any member (`kind`: `mobile` by default, or
+`browser`): `404` if it does not exist, `400` for another `kind`. Its session is not
+closed.
+
 ### `GET /user/browser`, `DELETE /user/browser?id=`
 
 Web browsers from which the authenticated user logged in to the portal (a login without

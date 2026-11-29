@@ -1859,3 +1859,40 @@ test('confirmImport sends the account chosen, none for the one of the file (#485
     await module.methods.confirmImport.call({ ...context, importAccountId: '' });
     assert.deepEqual(calls, [[[0], 3], [[0], null]]);
 });
+
+test('devicesOfUser and deviceOwners: the devices of a member, the members by name (#576)', async () => {
+    const { devicesOfUser, deviceOwners } = await import('../../portal/modules/devicesModule.js');
+    const devices = [
+        { kind: 'mobile', id: 1, user_id: 2, username: 'marie' },
+        { kind: 'browser', id: 1, user_id: 1, username: 'admin' },
+        { kind: 'browser', id: 2, user_id: 2, username: 'marie' },
+    ];
+    assert.equal(devicesOfUser(devices, '').length, 3);
+    assert.deepEqual(devicesOfUser(devices, '2').map(d => d.kind + d.id), ['mobile1', 'browser2']);
+    assert.deepEqual(devicesOfUser(null, 2), []);
+    assert.deepEqual(deviceOwners(devices), [{ id: 1, username: 'admin', count: 1 }, { id: 2, username: 'marie', count: 2 }]);
+});
+
+test('removeAnyDevice removes the device of its kind after confirmation (#576)', async () => {
+    const { createDevicesModule } = await import('../../portal/modules/devicesModule.js');
+    const calls = [];
+    const module = createDevicesModule(() => ({ deleteAnyDevice: async (...args) => calls.push(args) }));
+    const toasts = [];
+    const context = {
+        allDevices: [{ kind: 'mobile', id: 4, user_id: 2, username: 'marie', name: 'Pixel' }, { kind: 'browser', id: 4, user_id: 2, username: 'marie', name: 'Firefox' }],
+        devicesUserId: 2, t: (key, params) => key + (params ? JSON.stringify(params) : ''), browserName: ua => ua,
+        showToast: text => toasts.push(text), $nextTick() {},
+        askConfirm: async ({ message, action }) => { context.asked = message; await action(); return true; },
+    };
+    context.adminDeviceName = module.methods.adminDeviceName;
+    Object.defineProperty(context, 'shownDevices', { get: () => context.allDevices.filter(d => d.user_id === Number(context.devicesUserId)) });
+    await module.methods.removeAnyDevice.call(context, context.allDevices[1]);
+    assert.deepEqual(calls, [['browser', 4]]);
+    assert.deepEqual(context.allDevices.map(d => d.kind), ['mobile']);
+    assert.match(context.asked, /Firefox.*marie/);
+    assert.deepEqual(toasts, ['deviceDeleted']);
+    // Cancelled: nothing removed
+    context.askConfirm = async () => false;
+    await module.methods.removeAnyDevice.call(context, context.allDevices[0]);
+    assert.equal(context.allDevices.length, 1);
+});

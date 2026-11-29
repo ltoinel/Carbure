@@ -106,6 +106,68 @@ final class Device {
     }
 
     /**
+     * Every device of the platform, for the administrators (Administration → Devices,
+     * #576): the installations of the mobile apps and the web browsers of every user,
+     * the last used first. The push tokens are not given: only whether there is one.
+     *
+     * @return list<array<string, mixed>> kind (mobile or browser), id, user_id, username,
+     *               name (mobile: the name of the device; browser: its User-Agent),
+     *               platform (ios, android; null for a browser), model, os_version,
+     *               app_version, push (a push token is known), created_at (browser only),
+     *               last_login
+     */
+    #[ApiRoute('/device/all', method: 'GET', admin: true)]
+    public static function all(): array
+    {
+        $platform = self::hasPlatform() ? 'd.platform' : "'ios'";
+        $details = self::hasDetails() ? 'd.model, d.os_version, d.app_version'
+            : 'NULL AS model, NULL AS os_version, NULL AS app_version';
+        $rows = Db::select("SELECT 'mobile' AS kind, d.id, d.user_id, u.username, d.name, $platform AS platform, $details,
+                d.token IS NOT NULL AND d.token <> '' AS push, NULL AS created_at, d.lastLogin AS last_login
+            FROM devices d JOIN users u ON u.id = d.user_id", "")->fetch_all(MYSQLI_ASSOC);
+        foreach (Browser::all() as $browser) {
+            $rows[] = ['kind' => 'browser', 'id' => $browser['id'], 'user_id' => $browser['user_id'],
+                'username' => $browser['username'], 'name' => $browser['label'], 'platform' => null, 'model' => null,
+                'os_version' => null, 'app_version' => null, 'push' => false, 'created_at' => $browser['created_at'],
+                'last_login' => $browser['last_login']];
+        }
+        foreach ($rows as &$row) {
+            $row['id'] = (int)$row['id'];
+            $row['user_id'] = (int)$row['user_id'];
+            $row['push'] = (bool)$row['push'];
+        }
+        unset($row);
+        usort($rows, fn(array $a, array $b): int => strcmp((string)$b['last_login'], (string)$a['last_login'])
+            ?: strcmp($a['kind'], $b['kind']) ?: $b['id'] <=> $a['id']);
+        return $rows;
+    }
+
+    /**
+     * Remove a device of any user (administrators): a mobile app installation (it no
+     * longer receives the notifications) or a web browser (forgotten, listed again at its
+     * next login). Its session is not closed: « sign out everywhere » of the user does.
+     *
+     * @param int    $id   The device
+     * @param string $kind mobile or browser
+     * @return bool True if removed
+     * @throws Error If the kind is unknown (400) or the device does not exist (404)
+     */
+    #[ApiRoute('/device/all', method: 'DELETE', admin: true, changes: [])]
+    public static function deleteAny(int $id, string $kind = 'mobile'): bool
+    {
+        $removed = match ($kind) {
+            'mobile' => Db::execute("DELETE FROM devices WHERE id = ?", "i", $id)->affected_rows > 0,
+            'browser' => Browser::forget($id),
+            default => throw new ApiError("Unknown kind of device", 400, 'device_kind_invalid'),
+        };
+        if (!$removed) {
+            throw new ApiError("Device not found", 404, 'device_not_found');
+        }
+        Logger::info("Device $kind $id removed by an administrator");
+        return true;
+    }
+
+    /**
      * Get all devices for a user.
      *
      * @param int $userId The user ID

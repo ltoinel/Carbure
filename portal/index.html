@@ -2667,6 +2667,75 @@
                     </div>
                 </div>
 
+                <!-- Administration > Devices: every device of the platform (devicesModule, #576) -->
+                <div v-else-if="activeTab === 'devices'" key="devices" class="tab-panel">
+                    <div class="content-wrapper">
+                        <section class="users-container admin-devices" aria-labelledby="admin-devices-title">
+                            <div class="users-header">
+                                <h2 id="admin-devices-title" tabindex="-1">{{ t('adminDevicesTitle') }}</h2>
+                                <button type="button" class="btn-icon" @click="loadAllDevices" :disabled="loadingAllDevices" :title="t('refreshButton')" :aria-label="t('refreshButton')">
+                                    <span class="material-icons" :class="{ spin: loadingAllDevices }" aria-hidden="true">refresh</span>
+                                </button>
+                            </div>
+                            <p class="rules-help">{{ t('adminDevicesHelp') }}</p>
+
+                            <div v-if="devicesOwners.length > 1" class="form-group admin-devices-filter">
+                                <label for="admin-devices-user">{{ t('adminDevicesUser') }}</label>
+                                <select id="admin-devices-user" v-model="devicesUserId">
+                                    <option value="">{{ t('adminDevicesAllUsers', { count: allDevices.length }) }}</option>
+                                    <option v-for="owner in devicesOwners" :key="owner.id" :value="owner.id">{{ owner.username }} ({{ owner.count }})</option>
+                                </select>
+                            </div>
+
+                            <div v-if="loadingAllDevices && !allDevices.length" class="transactions-hint" role="status">{{ t('loadingDevices') }}</div>
+                            <p v-else-if="allDevicesError" class="form-error" role="alert">{{ allDevicesError }}</p>
+                            <div v-else-if="!allDevices.length" class="empty-state">
+                                <div class="material-icons" aria-hidden="true">devices</div>
+                                <p>{{ t('adminNoDevices') }}</p>
+                            </div>
+                            <div v-else class="users-table">
+                                <table>
+                                    <caption class="visually-hidden">{{ t('adminDevicesTitle') }}</caption>
+                                    <thead>
+                                        <tr>
+                                            <th scope="col">{{ t('adminDeviceName') }}</th>
+                                            <th scope="col">{{ t('username') }}</th>
+                                            <th scope="col">{{ t('adminDeviceKind') }}</th>
+                                            <th scope="col">{{ t('lastLogin') }}</th>
+                                            <th scope="col" class="actions-column">{{ t('actions') }}</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <tr v-for="device in shownDevices" :key="device.kind + device.id">
+                                            <td>
+                                                <div class="user-username admin-device-name" :title="device.kind === 'browser' ? device.name : null">
+                                                    <span class="material-icons" aria-hidden="true">{{ device.kind === 'browser' ? 'language' : devicePlatform(device).icon }}</span>
+                                                    {{ adminDeviceName(device) }}
+                                                </div>
+                                                <div v-if="device.kind === 'mobile' && deviceDetails(device)" class="device-model">{{ deviceDetails(device) }}</div>
+                                                <div v-if="device.kind === 'mobile' && !device.push" class="device-no-push">
+                                                    <span class="material-icons" aria-hidden="true">notifications_off</span>{{ t('deviceNoPush') }}
+                                                </div>
+                                            </td>
+                                            <td>{{ device.username }}</td>
+                                            <td>{{ device.kind === 'browser' ? t('adminDeviceBrowser') : t(devicePlatform(device).label) }}</td>
+                                            <td class="user-last-login">{{ device.last_login ? formatSyncDate(device.last_login) : t('neverLoggedIn') }}</td>
+                                            <td class="actions-column">
+                                                <div class="row-actions">
+                                                    <button type="button" class="btn-icon btn-icon-delete" @click="removeAnyDevice(device)"
+                                                            :title="t('deleteDevice')" :aria-label="t('deleteDeviceOf', { name: adminDeviceName(device), user: device.username })">
+                                                        <span class="material-icons" aria-hidden="true">delete</span>
+                                                    </button>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </section>
+                    </div>
+                </div>
+
                 <!-- Profile Page: profile, two-factor authentication, notifications and devices sub-tabs -->
                 <div v-else-if="activeTab === 'profile'" key="profile" class="tab-panel">
                     <div class="content-wrapper">

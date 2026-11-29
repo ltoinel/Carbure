@@ -2,6 +2,7 @@
 
 use Carbure\Lib\Config;
 use Carbure\Lib\Db;
+use Carbure\Resources\Browser;
 use Carbure\Resources\Device;
 use Carbure\Resources\User;
 
@@ -30,6 +31,44 @@ class DeviceTest extends DatabaseTestCase
             $this->assertSame(['server' => 'https://budget.example.org/api/'], json_decode($this->callRoute('GET', '/device/link'), true));
         } finally {
             Config::set('public_url', '');
+        }
+    }
+
+    public function testTheAdministratorsListEveryDevice()
+    {
+        // A browser of the other user, next to the phone of the administrator (#576)
+        $_SERVER['HTTP_USER_AGENT'] = 'Mozilla/5.0 Firefox/140.0';
+        try {
+            Browser::record(self::USER);
+        } finally {
+            unset($_SERVER['HTTP_USER_AGENT']);
+        }
+        Db::query("UPDATE user_browser SET last_login = NOW() - INTERVAL 1 DAY");
+        Db::query("UPDATE devices SET lastLogin = NOW()");
+        $_COOKIE = [];
+
+        $this->loginAs(self::ADMIN);
+        $devices = Device::all();
+        $this->assertSame(['mobile', 'browser'], array_column($devices, 'kind'));
+        $this->assertSame([self::ADMIN, self::USER], array_column($devices, 'user_id'));
+        $this->assertSame('user', $devices[1]['username']);
+        $this->assertSame('Mozilla/5.0 Firefox/140.0', $devices[1]['name']);
+        $this->assertTrue($devices[0]['push']);
+        // The push tokens are not given
+        $this->assertArrayNotHasKey('token', $devices[0]);
+        $this->assertStringNotContainsString(self::DEVICE_TOKEN, (string)json_encode($devices));
+
+        // Removed whatever their user
+        $this->assertTrue(Device::deleteAny($devices[1]['id'], 'browser'));
+        $this->assertTrue(Device::deleteAny($devices[0]['id'], 'mobile'));
+        $this->assertSame([], Device::all());
+        foreach ([[$devices[0]['id'], 'mobile', 404], [1, 'tablet', 400]] as [$id, $kind, $code]) {
+            try {
+                Device::deleteAny($id, $kind);
+                $this->fail("Removed $kind $id");
+            } catch (Error $e) {
+                $this->assertSame($code, $e->getCode());
+            }
         }
     }
 

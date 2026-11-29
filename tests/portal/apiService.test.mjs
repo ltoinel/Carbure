@@ -351,3 +351,13 @@ test('importTransactions sends the account only when one is chosen (#485)', asyn
     assert.deepEqual(JSON.parse(calls[0].options.body), { file: 'eA==', filename: 'releve.csv', selected: [0] });
     assert.deepEqual(JSON.parse(calls[1].options.body), { file: 'eA==', filename: 'releve.csv', selected: [0], account: 3 });
 });
+
+test('fetchAllDevices and deleteAnyDevice call the routes of the administrators (#576)', async () => {
+    const calls = mockFetch(() => json([{ kind: 'mobile', id: 1 }]));
+    const api = createApiService(BASE, 't');
+    assert.deepEqual(await api.fetchAllDevices(), [{ kind: 'mobile', id: 1 }]);
+    await api.deleteAnyDevice('browser', 7);
+    assert.equal(calls[0].url, `${BASE}/device/all`);
+    assert.equal(calls[1].url, `${BASE}/device/all?id=7&kind=browser`);
+    assert.equal(calls[1].options.method, 'DELETE');
+});

@@ -1317,6 +1317,28 @@ export function createApiService(baseUrl, authenticated = false, onUnauthorized 
     }
 
     /**
+     * Every device of the platform (administrators): mobile app installations and web
+     * browsers of every user, the last used first
+     * @returns {Promise<Array>} [{kind, id, user_id, username, name, platform, model, os_version,
+     *                           app_version, push, created_at, last_login}]
+     */
+    async function fetchAllDevices() {
+        const data = await request(`${baseUrl}/device/all`, {}, 'Failed to fetch the devices');
+        return Array.isArray(data) ? data : [];
+    }
+
+    /**
+     * Removes a device of any user (administrators); its session is not closed
+     * @param {string} kind - mobile or browser
+     * @param {number} id - Device ID
+     * @returns {Promise<void>}
+     */
+    async function deleteAnyDevice(kind, id) {
+        const params = new URLSearchParams({ id: String(id), kind });
+        await request(`${baseUrl}/device/all?${params}`, { method: 'DELETE' }, 'Failed to remove the device');
+    }
+
+    /**
      * Two-factor authentication of the authenticated user
      * @returns {Promise<Object>} {available, required, enabled, pending, recovery_codes_left, trusted_browsers}
      */
@@ -1760,6 +1782,8 @@ export function createApiService(baseUrl, authenticated = false, onUnauthorized 
         deleteDevice,
         fetchBrowsers,
         deleteBrowser,
+        fetchAllDevices,
+        deleteAnyDevice,
         fetchDeviceLink,
         fetchMfa,
         setupMfa,

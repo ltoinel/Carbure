@@ -40,6 +40,7 @@ import { createMfaModule } from './modules/mfaModule.js';
 import { createBackupModule } from './modules/backupModule.js';
 import { createPurgeModule } from './modules/purgeModule.js';
 import { createChangesModule } from './modules/changesModule.js';
+import { createDevicesModule } from './modules/devicesModule.js';
 
 /**
  * Base URL of the API: the portal is served at <server>/portal/ and the API at
@@ -54,7 +55,7 @@ const API_BASE_URL = new URL('../api', new URL('.', window.location.href)).href;
 const DEMO_ACCOUNT = { username: 'demo', password: 'carbure' };
 
 /** Tabs reserved to administrators */
-const ADMIN_TABS = ['rules', 'categories', 'accounts', 'users', 'logs', 'config', 'sync', 'push', 'backup', 'purge', 'api'];
+const ADMIN_TABS = ['rules', 'categories', 'accounts', 'users', 'devices', 'logs', 'config', 'sync', 'push', 'backup', 'purge', 'api'];
 
 /**
  * Tabs grouped under "Administration" in the navigation of the administrators (the
@@ -62,6 +63,8 @@ const ADMIN_TABS = ['rules', 'categories', 'accounts', 'users', 'logs', 'config'
  */
 const ADMINISTRATION_TABS = [
     { key: 'users', icon: 'people', label: 'tabUsers' },
+    // Every device of the platform: mobile apps and web browsers of every user (#576)
+    { key: 'devices', icon: 'devices', label: 'tabDevices' },
     { key: 'categories', icon: 'category', label: 'tabCategories' },
     { key: 'sync', icon: 'sync', label: 'tabSync' },
     { key: 'push', icon: 'notifications_active', label: 'tabPush' },
@@ -126,7 +129,8 @@ const app = createApp({
         createMfaModule(() => apiService),
         createBackupModule(() => apiService),
         createPurgeModule(() => apiService),
-        createChangesModule(() => apiService)
+        createChangesModule(() => apiService),
+        createDevicesModule(() => apiService)
     ],
 
     data() {
@@ -585,6 +589,9 @@ const app = createApp({
                     break;
                 case 'users':
                     this.loadUsers();
+                    break;
+                case 'devices':
+                    this.loadAllDevices();
                     break;
                 case 'profile':
                     // Profile form is filled by openProfile()

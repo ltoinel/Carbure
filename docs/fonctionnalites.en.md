@@ -613,12 +613,17 @@ Details: [Web portal](portail.md#accessibilite).
 ## Administration { #administration }
 
 The **Rules** and **Accounts** tabs, and the **Administration** menu
-(**Users**, **Categories**, **Logs**, **Settings**, **Sync**, **Mobile push**, **AI agent**, **Backup**, **Purge**, **API**) are reserved for administrators; other
+(**Users**, **Devices**, **Categories**, **Logs**, **Settings**, **Sync**, **Mobile push**, **AI agent**, **Backup**, **Purge**, **API**) are reserved for administrators; other
 users open **AI agent** from their menu.
 
 - **Users**: creation, editing (including the profile), deletion, last
   sign-in, unlocking a locked account. A user who owns transactions
   cannot be deleted.
+- **Devices**: every device of the platform, the mobile apps (model, versions,
+  notifications possible or not) and the web browsers of every member, the last used
+  first, filtered by member; a device is removed after a confirmation (a lost phone, the
+  browser of a former member). Its session is not closed: **Close the sessions** of the
+  member in **Users** signs it out.
 - **Logs**: the server logs, filtered by level or by text; clicking
   a request's identifier shows all its lines. Secrets (passwords, tokens)
   are masked there.

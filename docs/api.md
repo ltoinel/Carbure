@@ -1288,6 +1288,17 @@ Adresse de l'API donnée aux applications mobiles par le QR code de **Mes appare
 `id` : supprime un appareil de l'utilisateur connecté (il ne recevra plus de
 notifications). 404 si l'appareil n'existe pas ou appartient à un autre utilisateur.
 
+### `GET /device/all`, `DELETE /device/all?id=&kind=` (administrateurs)
+
+Tous les appareils de la plateforme (onglet **Administration → Appareils**), le dernier
+utilisé en premier : `kind` (`mobile` pour une application, `browser` pour un navigateur
+web), `id`, `user_id`, `username`, `name` (nom de l'appareil, ou User-Agent du navigateur),
+`platform` (`ios`, `android` ; `null` pour un navigateur), `model`, `os_version`,
+`app_version`, `push` (un jeton de notification est connu : le jeton lui-même n'est pas
+donné), `created_at` (navigateur : première connexion), `last_login`. `DELETE` supprime un
+appareil de n'importe quel membre (`kind` : `mobile` par défaut, ou `browser`) : `404` s'il
+n'existe pas, `400` pour un autre `kind`. Sa session n'est pas fermée.
+
 ### `GET /user/browser`, `DELETE /user/browser?id=`
 
 Navigateurs web depuis lesquels l'utilisateur connecté s'est connecté au portail (une

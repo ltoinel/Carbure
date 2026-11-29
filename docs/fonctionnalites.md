@@ -622,12 +622,17 @@ Détails : [Portail web](portail.md#accessibilite).
 ## Administration
 
 Les onglets **Règles** et **Comptes**, et le menu **Administration**
-(**Utilisateurs**, **Catégories**, **Logs**, **Paramètres**, **Synchro**, **Push mobile**, **Agent IA**, **Sauvegarde**, **Purge**, **API**) sont réservés aux administrateurs ; les autres
+(**Utilisateurs**, **Appareils**, **Catégories**, **Logs**, **Paramètres**, **Synchro**, **Push mobile**, **Agent IA**, **Sauvegarde**, **Purge**, **API**) sont réservés aux administrateurs ; les autres
 utilisateurs ouvrent **Agent IA** depuis leur menu.
 
 - **Utilisateurs** : création, modification (dont le profil), suppression, dernière
   connexion, déblocage d'un compte bloqué. Un utilisateur propriétaire de transactions ne
   peut pas être supprimé.
+- **Appareils** : tous les appareils de la plateforme, les applications mobiles (modèle,
+  versions, notifications possibles ou non) et les navigateurs web de chaque membre, le
+  dernier utilisé en premier, filtrés par membre ; un appareil se supprime après
+  confirmation (un téléphone perdu, le navigateur d'un ancien membre). Sa session n'est pas
+  fermée : **Fermer les sessions** du membre dans **Utilisateurs** le déconnecte.
 - **Logs** : les journaux du serveur, filtrés par niveau ou par texte ; un clic sur
   l'identifiant d'une requête affiche toutes ses lignes. Les secrets (mots de passe, jetons)
   y sont masqués.
