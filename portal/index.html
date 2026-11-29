@@ -3238,8 +3238,15 @@
                     </button>
                 </div>
                 <div class="modal-body">
-                    <div class="transaction-detail-amount" :class="transactionDetail.amount >= 0 ? 'positive' : 'negative'">
-                        {{ formatAmount(transactionDetail.amount) }} {{ currencySymbol }}
+                    <!-- The amount, and on its right whether the transaction is checked (#577) -->
+                    <div class="transaction-detail-amount-row">
+                        <div class="transaction-detail-amount" :class="transactionDetail.amount >= 0 ? 'positive' : 'negative'">
+                            {{ formatAmount(transactionDetail.amount) }} {{ currencySymbol }}
+                        </div>
+                        <label class="setup-checkbox transaction-detail-checked">
+                            <input type="checkbox" v-model="transactionDetailPointed" />
+                            {{ t('transactionChecked') }}
+                        </label>
                     </div>
                     <div class="transaction-detail-label-row">
                         <p class="transaction-detail-label">{{ transactionDetail.label }}</p>
@@ -3269,10 +3276,6 @@
                         <category-picker v-model="transactionDetailCategory" :categories="ruleCategories" :t="t" with-default :amount="transactionDetail.amount"
                                          :icon-for="categoryIcon" :color-for="categoryColor"></category-picker>
                     </div>
-                    <label class="setup-checkbox">
-                        <input type="checkbox" v-model="transactionDetailPointed" />
-                        {{ t('transactionChecked') }}
-                    </label>
                     <div class="form-group transaction-detail-tags">
                         <label for="detail-tag" class="detail-section-title">{{ t('tagsOfTransaction') }}</label>
                         <ul v-if="transactionTags(transactionDetail).length" class="transaction-tags">

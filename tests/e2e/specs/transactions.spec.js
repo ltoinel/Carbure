@@ -219,6 +219,12 @@ test('changes the category and the checked state in the detail modal', async ({ 
     await expect(modal.locator('.transaction-detail-amount')).toHaveText(euros(-45));
     // Bank at the origin of the transaction
     await expect(modal.locator('.transaction-detail-bank')).toHaveText('BNP ···0001');
+    // The « checked » box at the top, on the right of the amount (#577)
+    const top = modal.locator('.transaction-detail-amount-row');
+    await expect(top.getByLabel(tr('transactionChecked'))).toBeVisible();
+    const amountBox = await top.locator('.transaction-detail-amount').boundingBox();
+    const checkedBox = await top.locator('.transaction-detail-checked').boundingBox();
+    expect(checkedBox.x).toBeGreaterThan(amountBox.x + amountBox.width);
     await pickCategory(modal, 'Supermarché');
     await modal.getByLabel(tr('transactionChecked')).check();
     await modal.getByRole('button', { name: tr('save') }).click();

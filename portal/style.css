@@ -6608,9 +6608,23 @@ a.app-store-link .material-icons {
     outline-offset: 2px;
 }
 
+/* The amount and, on its right, the « checked » box (#577); one under the other when the
+   window is too narrow for both */
+.transaction-detail-amount-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 16px;
+}
+
 .transaction-detail-amount {
     font-size: 28px;
     font-weight: 600;
+}
+
+.transaction-detail-checked {
+    flex-shrink: 0;
 }
 
 .transaction-detail-amount.positive {
