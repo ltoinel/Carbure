@@ -1198,70 +1198,81 @@ export function createApiService(baseUrl, authenticated = false, onUnauthorized 
     }
 
     /**
-     * Fetches the automatic categorization rules
-     * @returns {Promise<Array>} Array of {id, keyword, category, category_name, notify, amount (null: any amount)}
+     * Fetches the categorization rules, in the order in which they are tried
+     * @returns {Promise<Array>} Array of {id, position, category, category_name, notify, match (all, any),
+     *                           enabled, conditions [{field, operator, value}]}
      */
     async function fetchRules() {
-        const data = await request(`${baseUrl}/category/keyword`, {}, 'Failed to fetch rules');
+        const data = await request(`${baseUrl}/rule`, {}, 'Failed to fetch rules');
         return Array.isArray(data) ? data : [];
     }
 
     /**
-     * Creates an automatic categorization rule
-     * @param {string} keyword - Text to find in the labels
-     * @param {number} category - Category to set
-     * @param {boolean} notify - Notify the household when a new transaction matches
-     * @param {string|number|null} [amount] - Only the transactions of this amount, in absolute value (empty: any amount)
-     * @returns {Promise<Object>} Created rule
+     * Body of a rule sent to the API
+     * @param {Object} rule - {category, conditions, match, notify, enabled}
+     * @returns {Object}
      */
-    async function createRule(keyword, category, notify = false, amount = '') {
-        return request(`${baseUrl}/category/keyword`, {
-            method: 'POST',
-            body: JSON.stringify({ keyword, category: Number(category), notify: !!notify, amount: ruleAmount(amount) })
-        }, 'Failed to create rule');
+    function ruleBody(rule) {
+        return {
+            category: Number(rule.category),
+            conditions: rule.conditions,
+            match: rule.match === 'any' ? 'any' : 'all',
+            notify: !!rule.notify,
+            enabled: rule.enabled === undefined ? true : !!rule.enabled
+        };
     }
 
     /**
-     * Modifies an automatic categorization rule
+     * Creates a categorization rule, tried after the others
+     * @param {Object} rule - {category, conditions [{field, operator, value}], match (all, any), notify, enabled}
+     * @returns {Promise<Object>} The rule, with applied (transactions recategorized)
+     */
+    async function createRule(rule) {
+        return request(`${baseUrl}/rule`, { method: 'POST', body: JSON.stringify(ruleBody(rule)) }, 'Failed to create rule');
+    }
+
+    /**
+     * Modifies a categorization rule (its place is kept)
      * @param {number} id - Rule ID
-     * @param {string} keyword - Text to find in the labels
-     * @param {number} category - Category to set
-     * @param {boolean} notify - Notify the household when a new transaction matches
-     * @param {string|number|null} [amount] - Only the transactions of this amount, in absolute value (empty: any amount)
-     * @returns {Promise<Object>} The rule
+     * @param {Object} rule - {category, conditions, match, notify, enabled}
+     * @returns {Promise<Object>} The rule, with applied (transactions recategorized)
      */
-    async function updateRule(id, keyword, category, notify, amount = '') {
-        return request(`${baseUrl}/category/keyword`, {
-            method: 'PUT',
-            body: JSON.stringify({ id, keyword, category: Number(category), notify: !!notify, amount: ruleAmount(amount) })
-        }, 'Failed to modify the rule');
+    async function updateRule(id, rule) {
+        return request(`${baseUrl}/rule`, { method: 'PUT', body: JSON.stringify({ id: Number(id), ...ruleBody(rule) }) }, 'Failed to modify the rule');
     }
 
     /**
-     * Amount of a rule as sent to the API: '' for any amount (a PUT without amount keeps it)
-     * @param {string|number|null} amount - The amount typed ("10", "10,50"...)
-     * @returns {string} The amount, or ''
+     * Transactions matched by the conditions of a rule not saved, whatever the other rules
+     * @param {Array} conditions - [{field, operator, value}]
+     * @param {string} match - all or any
+     * @param {number|string} [category] - Category of the rule ('' for none)
+     * @returns {Promise<Object>} {matching, categorized, samples}
      */
-    function ruleAmount(amount) {
-        return amount === null || amount === undefined ? '' : String(amount).trim();
+    async function previewRule(conditions, match, category = '') {
+        const body = { conditions, match: match === 'any' ? 'any' : 'all' };
+        if (category !== '' && category !== null && category !== undefined) {
+            body.category = Number(category);
+        }
+        return request(`${baseUrl}/rule/count`, { method: 'POST', body: JSON.stringify(body) }, 'Failed to count the transactions');
     }
 
     /**
-     * Number of transactions whose label contains the keyword of a rule
-     * @param {number} id - Rule ID
-     * @returns {Promise<Object>} {matching, categorized}
+     * Changes the order of the rules
+     * @param {number[]} ids - Every rule id, in the new order
+     * @returns {Promise<Array>} The rules, in the new order
      */
-    async function countRule(id) {
-        return request(`${baseUrl}/category/keyword/count?id=${encodeURIComponent(id)}`, {}, 'Failed to count the transactions');
+    async function setRuleOrder(ids) {
+        const data = await request(`${baseUrl}/rule/order`, { method: 'PUT', body: JSON.stringify({ ids }) }, 'Failed to order the rules');
+        return Array.isArray(data) ? data : [];
     }
 
     /**
-     * Deletes an automatic categorization rule
+     * Deletes a categorization rule
      * @param {number} id - Rule ID
      * @returns {Promise<void>}
      */
     async function deleteRule(id) {
-        await request(`${baseUrl}/category/keyword?id=${encodeURIComponent(id)}`, { method: 'DELETE' }, 'Failed to delete rule');
+        await request(`${baseUrl}/rule?id=${encodeURIComponent(id)}`, { method: 'DELETE' }, 'Failed to delete rule');
     }
 
     /**
@@ -1270,7 +1281,7 @@ export function createApiService(baseUrl, authenticated = false, onUnauthorized 
      * @returns {Promise<{updated: number}>}
      */
     async function applyRules() {
-        return request(`${baseUrl}/category/keyword/apply`, { method: 'POST' }, 'Failed to apply rules');
+        return request(`${baseUrl}/rule/apply`, { method: 'POST' }, 'Failed to apply rules');
     }
 
     /**
@@ -1781,7 +1792,8 @@ export function createApiService(baseUrl, authenticated = false, onUnauthorized 
         fetchRules,
         createRule,
         updateRule,
-        countRule,
+        previewRule,
+        setRuleOrder,
         deleteRule,
         applyRules,
         fetchRuleSettings,
