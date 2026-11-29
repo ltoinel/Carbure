@@ -33,6 +33,7 @@
     "ruleConditionOperator": "Confronto",
     "ruleConditionValue": "Testo",
     "ruleConditionAmount": "Importo ({currency})",
+    "ruleConditionDirection": "Addebito o accredito",
     "ruleConditionRemove": "Rimuovi la condizione {number}",
     "ruleConditionAdd": "Aggiungi una condizione",
     "ruleConditionsMax": "Al massimo {max} condizioni.",

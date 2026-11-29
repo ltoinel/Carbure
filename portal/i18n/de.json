@@ -33,6 +33,7 @@
     "ruleConditionOperator": "Vergleich",
     "ruleConditionValue": "Text",
     "ruleConditionAmount": "Betrag ({currency})",
+    "ruleConditionDirection": "Soll oder Haben",
     "ruleConditionRemove": "Bedingung {number} entfernen",
     "ruleConditionAdd": "Bedingung hinzufügen",
     "ruleConditionsMax": "Höchstens {max} Bedingungen.",

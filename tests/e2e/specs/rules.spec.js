@@ -153,7 +153,7 @@ test('a rule with several conditions, all of them or at least one, shown by its 
     await condition(modal, 3).getByLabel(tr('ruleConditionField')).selectOption('direction');
     // A direction has no comparison, its value is debit or credit
     await expect(condition(modal, 3).getByLabel(tr('ruleConditionOperator'))).toHaveCount(0);
-    await expect(condition(modal, 3).getByLabel(tr('ruleConditionValue'))).toHaveValue('debit');
+    await expect(condition(modal, 3).getByLabel(tr('ruleConditionDirection'))).toHaveValue('debit');
     await pickCategory(modal, 'Alimentation');
 
     // Every condition: the bakery and the restaurant (whatever the other rules)
