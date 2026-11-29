@@ -235,7 +235,8 @@ keeps track of what was done).
       code works before it: no browser listed). After the deployment, log in to the portal
       and check that **My profile → My devices → Web browsers** lists this browser with the
       "This browser" badge; behind the DSM reverse proxy over HTTPS the cookie
-      `carbure_browser` must be Secure (`X-Forwarded-Proto: https` or `public_url`).
+      `carbure_browser` must be Secure (`X-Forwarded-Proto: https`, or the request sent to
+      the host of an https `public_url`; over plain HTTP on the LAN it is not, #559).
 
 - [ ] **Production** (API sub-tab, #163): after the deployment, open **Administration → API**
       and check that Swagger UI is shown. A blank frame means the DSM reverse proxy adds its

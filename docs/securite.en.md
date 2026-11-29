@@ -443,6 +443,11 @@ only exports data of the database.
 
 - Serve the API and the portal **over HTTPS only** (JWTs and passwords travel
   in the requests; the session cookie of the portal is `Secure` only over HTTPS).
+  It is when the request comes over HTTPS (directly or with the
+  `X-Forwarded-Proto: https` header of the reverse proxy), or to the host of the public
+  address (`public_url` in `https://`). Opened over HTTP on the local network
+  (`http://192.168.x.x`), the portal therefore keeps its session, without a `Secure`
+  cookie.
 - Do not expose `data/`, `conf/`, `sql/`, `tests/` or `tools/` through the
   web server.
 - Generate a long `sync_token` (the **Administration → Sync** tab creates one) and

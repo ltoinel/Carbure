@@ -448,6 +448,10 @@ bancaire** : elle n'exporte que des données de la base.
 
 - Servir l'API et le portail **uniquement en HTTPS** (JWT et mots de passe transitent
   dans les requêtes ; le cookie de session du portail n'est marqué `Secure` qu'en HTTPS).
+  Il l'est quand la requête arrive en HTTPS (directement ou avec l'en-tête
+  `X-Forwarded-Proto: https` du proxy inverse), ou par le nom de l'adresse publique
+  (`public_url` en `https://`). Ouvert en HTTP sur le réseau local
+  (`http://192.168.x.x`), le portail garde donc sa session, sans cookie `Secure`.
 - Ne pas exposer `data/`, `conf/`, `sql/`, `tests/` ni `tools/` par le serveur
   web.
 - Générer un `sync_token` long (l'onglet **Administration → Synchro** en crée un) et le

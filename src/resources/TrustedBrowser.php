@@ -147,16 +147,46 @@ final class TrustedBrowser {
     }
 
     /**
-     * Whether the request came over HTTPS (directly, through a reverse proxy, or the
-     * public address of the server): the cookie is then Secure. Over plain HTTP (a
-     * local network), a Secure cookie would be dropped by the browser.
+     * Whether the request came over HTTPS (directly, through a reverse proxy, or by the
+     * https public address of the server): the cookies are then Secure. Over plain HTTP
+     * (http://192.168.x.x on the local network), a Secure cookie would be dropped by the
+     * browser and the session lost at each call, so the public address only counts when
+     * the request was sent to its host (a proxy that does not send X-Forwarded-Proto).
      *
      * @return bool
      */
     public static function isHttps(): bool
     {
-        return (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
-            || strtolower((string)Webservice::getHeader('X-Forwarded-Proto')) === 'https'
-            || (Config::has('public_url') && str_starts_with((string)Config::get('public_url'), 'https://'));
+        if ((!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+            || strtolower((string)Webservice::getHeader('X-Forwarded-Proto')) === 'https') {
+            return true;
+        }
+        if (!Config::has('public_url')) {
+            return false;
+        }
+        $public = (string)Config::get('public_url');
+        if (!str_starts_with(strtolower($public), 'https://')) {
+            return false;
+        }
+        $publicHost = self::hostName((string)parse_url($public, PHP_URL_HOST));
+        $requestHost = self::hostName((string)(Webservice::getHeader('X-Forwarded-Host') ?? Webservice::getHeader('Host') ?? ''));
+        return $publicHost !== '' && $publicHost === $requestHost;
+    }
+
+    /**
+     * Host name without the port, in lower case (the first one of a list of
+     * X-Forwarded-Host). IPv6 addresses keep their brackets.
+     *
+     * @param string $host The host, possibly with a port
+     * @return string
+     */
+    private static function hostName(string $host): string
+    {
+        $host = strtolower(trim(explode(',', $host)[0]));
+        if (str_starts_with($host, '[')) {
+            $end = strpos($host, ']');
+            return $end === false ? $host : substr($host, 0, $end + 1);
+        }
+        return (string)preg_replace('/:\d+$/', '', $host);
     }
 }
