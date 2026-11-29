@@ -226,12 +226,15 @@ export function createApiService(baseUrl, authenticated = false, onUnauthorized 
      * Reads a bank statement file and tells which transactions are new
      * @param {string} file - Content of the file, base64 encoded
      * @param {string} filename - Name of the file
+     * @param {number|null} [account=null] - Account the file would be imported on (id of GET /bank): a
+     *                                       transaction of another account is then not "known"; by
+     *                                       default the account number read in the file
      * @returns {Promise<Object>} {format, account, from, to, counts, rows}
      */
-    async function previewImport(file, filename) {
+    async function previewImport(file, filename, account = null) {
         return request(`${baseUrl}/transaction/import/preview`, {
             method: 'POST',
-            body: JSON.stringify({ file, filename })
+            body: JSON.stringify(account === null ? { file, filename } : { file, filename, account })
         }, 'Failed to read the file');
     }
 

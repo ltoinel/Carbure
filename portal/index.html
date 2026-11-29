@@ -3111,7 +3111,7 @@
                             </p>
                             <div v-if="manualAccounts.length" class="form-group import-account">
                                 <label for="import-account">{{ t('importAccountLabel') }}</label>
-                                <select id="import-account" v-model="importAccountId" :disabled="importing">
+                                <select id="import-account" v-model="importAccountId" :disabled="importing" @change="onImportAccountChange" :aria-busy="importRefreshing ? 'true' : 'false'">
                                     <option value="">{{ importPreview.account ? t('importAccountOfFile', { account: importPreview.account }) : t('importAccountNone') }}</option>
                                     <option v-for="a in manualAccounts" :key="a.id" :value="a.id">{{ a.label || accountName(a) }}</option>
                                 </select>
@@ -3150,7 +3150,7 @@
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn-secondary" @click="closeImport" :disabled="importing">{{ t('cancel') }}</button>
-                    <button v-if="importPreview" type="button" @click="confirmImport" :disabled="importing || !importSelectedCount">
+                    <button v-if="importPreview" type="button" @click="confirmImport" :disabled="importing || importRefreshing || !importSelectedCount">
                         <span class="material-icons" :class="{ spin: importing }" aria-hidden="true">{{ importing ? 'autorenew' : 'download_done' }}</span>
                         {{ t('importConfirm', { count: importSelectedCount }) }}
                     </button>

@@ -657,6 +657,42 @@ test('imports a statement file without any account to synchronize', async ({ adm
     await expect(page.getByRole('button', { name: tr('importButton') })).toBeVisible();
 });
 
+test('a transaction already imported on one account is new on another one (#563)', async ({ adminPage: page, api }) => {
+    const accounts = await (await api.get('/api/bank')).json();
+    const first = accounts.find(a => a.account_number === 'DEMO0000001');
+    const second = accounts.find(a => a.id !== first.id && a.account_number);
+    const date = new Date();
+    date.setDate(9);
+    const csv = 'Date;Libellé;Montant\n' + `${date.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' })};CB SERRURIER;-36,00\n`;
+    const modal = page.getByRole('dialog', { name: tr('importTitle') });
+    const select = modal.getByLabel(tr('importAccountLabel'));
+    const importOn = async account => {
+        await page.getByRole('button', { name: tr('importButton') }).click();
+        await modal.locator('input[type="file"]').setInputFiles({ name: 'releve.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
+        await select.selectOption(String(account.id));
+    };
+
+    await importOn(first);
+    await modal.getByRole('button', { name: tr('importConfirm', { count: 1 }) }).click();
+    await expect(modal).toHaveCount(0);
+
+    // Same file, same account: already there
+    await importOn(first);
+    await expect(modal.locator('.import-count.status-known strong')).toHaveText('1');
+    await page.keyboard.press('Escape');
+    await expect(modal).toHaveCount(0);
+
+    // Same file, another account: the preview is asked for it, the row is new
+    await importOn(second);
+    await expect(modal.locator('.import-count.status-known strong')).toHaveText('0');
+    await modal.getByRole('button', { name: tr('importConfirm', { count: 1 }) }).click();
+    await expect(modal).toHaveCount(0);
+
+    const { month, year } = currentMonth();
+    const imported = (await (await api.get(`/api/transaction?month=${month}&year=${year}`)).json()).filter(t => t.label === 'CB SERRURIER');
+    expect(imported.map(t => t.account_number).sort()).toEqual([first.account_number, second.account_number].sort());
+});
+
 test('explains why a file cannot be imported', async ({ adminPage: page }) => {
     await page.getByRole('button', { name: tr('importButton') }).click();
     const modal = page.getByRole('dialog', { name: tr('importTitle') });

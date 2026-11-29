@@ -44,6 +44,31 @@ export function importAccountOf(preview, accounts) {
 }
 
 /**
+ * Selection of the rows after the preview was asked again for another account: a known
+ * row cannot be selected, a row still selectable keeps the choice of the user, a row that
+ * was known is selected when it is new.
+ * @param {Array<{index: number, status: string}>} before - Rows of the previous preview
+ * @param {Array<{index: number, status: string}>} after - Rows of the new preview
+ * @param {Object<number, boolean>} selection - Previous selection, by index
+ * @returns {Object<number, boolean>} New selection, by index
+ */
+export function refreshedSelection(before, after, selection) {
+    const previous = new Map((before || []).map(row => [row.index, row.status]));
+    const result = {};
+    for (const row of after || []) {
+        const was = previous.get(row.index);
+        if (row.status === 'known') {
+            result[row.index] = false;
+        } else if (was !== undefined && was !== 'known') {
+            result[row.index] = !!selection[row.index];
+        } else {
+            result[row.index] = row.status === 'new';
+        }
+    }
+    return result;
+}
+
+/**
  * Creates the import module mixin for Vue components
  * @param {Function} getApiService - Function that returns the API service instance
  * @returns {Object} Vue mixin with the import data and methods
@@ -63,6 +88,8 @@ export function createImportModule(getApiService) {
                 // Account of the imported transactions (id of GET /bank), '' for the one of the file
                 importAccountId: '',
                 importLoading: false,
+                // Preview asked again for the account chosen
+                importRefreshing: false,
                 importing: false,
                 importError: null,
                 importDragOver: false
@@ -125,6 +152,7 @@ export function createImportModule(getApiService) {
                 this.importPreview = null;
                 this.importSelection = {};
                 this.importAccountId = '';
+                this.importRefreshing = false;
                 this.importError = null;
                 this.importDragOver = false;
             },
@@ -189,6 +217,38 @@ export function createImportModule(getApiService) {
             },
 
             /**
+             * Account chosen in the window: the preview is asked again for it, so that a
+             * transaction of another account is not shown as known (#563). The choices made
+             * on the rows still selectable are kept.
+             * @returns {Promise<void>}
+             */
+            async onImportAccountChange() {
+                if (!this.importFile || !this.importPreview) {
+                    return;
+                }
+                const file = this.importFile;
+                const accountId = this.importAccountId;
+                this.importRefreshing = true;
+                this.importError = null;
+                try {
+                    const account = accountId === '' ? null : Number(accountId);
+                    const preview = await getApiService().previewImport(file.content, file.name, account);
+                    // Another file or another account chosen meanwhile: that answer wins
+                    if (this.importFile !== file || this.importAccountId !== accountId) {
+                        return;
+                    }
+                    this.importSelection = refreshedSelection(this.importPreview.rows, preview.rows, this.importSelection);
+                    this.importPreview = preview;
+                } catch (err) {
+                    this.importError = this.apiErrorText(err);
+                } finally {
+                    if (this.importAccountId === accountId) {
+                        this.importRefreshing = false;
+                    }
+                }
+            },
+
+            /**
              * Selects or unselects a row
              * @param {Object} row - Row of the preview
              */
@@ -213,7 +273,7 @@ export function createImportModule(getApiService) {
              * @returns {Promise<void>}
              */
             async confirmImport() {
-                if (!this.importFile || !this.importSelectedCount) {
+                if (!this.importFile || !this.importSelectedCount || this.importRefreshing) {
                     return;
                 }
                 this.importing = true;

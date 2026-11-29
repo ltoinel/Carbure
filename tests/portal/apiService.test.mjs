@@ -333,6 +333,16 @@ test('fetchCategoryTransactions asks only the transactions of the category itsel
     assert.equal(calls[1].url, `${BASE}/transaction?month=11&year=2026&category=1&own=1`);
 });
 
+test('previewImport sends the account only when one is chosen (#563)', async () => {
+    const calls = mockFetch(() => json({ rows: [] }));
+    const api = createApiService(BASE, 't');
+    await api.previewImport('eA==', 'releve.csv');
+    await api.previewImport('eA==', 'releve.csv', 3);
+    assert.equal(calls[0].url, `${BASE}/transaction/import/preview`);
+    assert.deepEqual(JSON.parse(calls[0].options.body), { file: 'eA==', filename: 'releve.csv' });
+    assert.deepEqual(JSON.parse(calls[1].options.body), { file: 'eA==', filename: 'releve.csv', account: 3 });
+});
+
 test('importTransactions sends the account only when one is chosen (#485)', async () => {
     const calls = mockFetch(() => json({ imported: 0 }));
     const api = createApiService(BASE, 't');

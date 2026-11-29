@@ -1797,6 +1797,53 @@ test('importAccountOf: the account of the household with the number read in the 
     assert.equal(importAccountOf(null, []), '');
 });
 
+test('refreshedSelection: known rows unselected, choices kept, rows no longer known selected when new (#563)', async () => {
+    const { refreshedSelection } = await import('../../portal/modules/importModule.js');
+    const before = [{ index: 0, status: 'new' }, { index: 1, status: 'known' }, { index: 2, status: 'duplicate' }, { index: 3, status: 'new' }];
+    const after = [{ index: 0, status: 'known' }, { index: 1, status: 'new' }, { index: 2, status: 'duplicate' }, { index: 3, status: 'new' }];
+    assert.deepEqual(refreshedSelection(before, after, { 0: true, 1: false, 2: true, 3: false }), { 0: false, 1: true, 2: true, 3: false });
+    assert.deepEqual(refreshedSelection(null, [{ index: 0, status: 'duplicate' }], {}), { 0: false });
+});
+
+test('onImportAccountChange asks the preview again for the account chosen (#563)', async () => {
+    const { createImportModule } = await import('../../portal/modules/importModule.js');
+    const calls = [];
+    const preview = { account: null, counts: { new: 1, known: 0, duplicate: 0 }, rows: [{ index: 0, status: 'new' }] };
+    const api = { previewImport: async (...args) => { calls.push(args); return preview; } };
+    const module = createImportModule(() => api);
+    const file = { name: 'releve.csv', content: 'eA==' };
+    const context = {
+        importFile: file, importAccountId: 3, importRefreshing: false, importError: null, apiErrorText: e => e.message,
+        importPreview: { rows: [{ index: 0, status: 'known' }] }, importSelection: { 0: false },
+    };
+    await module.methods.onImportAccountChange.call(context);
+    assert.deepEqual(calls, [['eA==', 'releve.csv', 3]]);
+    assert.equal(context.importPreview, preview);
+    assert.deepEqual(context.importSelection, { 0: true });
+    assert.equal(context.importRefreshing, false);
+
+    // Back to the account of the file
+    context.importAccountId = '';
+    await module.methods.onImportAccountChange.call(context);
+    assert.deepEqual(calls[1], ['eA==', 'releve.csv', null]);
+});
+
+test('onImportAccountChange ignores an answer for an account no longer chosen (#563)', async () => {
+    const { createImportModule } = await import('../../portal/modules/importModule.js');
+    let context;
+    const api = { previewImport: async () => { context.importAccountId = 5; return { rows: [] }; } };
+    const module = createImportModule(() => api);
+    const previous = { rows: [{ index: 0, status: 'new' }] };
+    context = {
+        importFile: { name: 'a.csv', content: 'eA==' }, importAccountId: 3, importRefreshing: false, importError: null,
+        apiErrorText: e => e.message, importPreview: previous, importSelection: { 0: true },
+    };
+    await module.methods.onImportAccountChange.call(context);
+    assert.equal(context.importPreview, previous);
+    // Still waiting for the answer of the account chosen last
+    assert.equal(context.importRefreshing, true);
+});
+
 test('confirmImport sends the account chosen, none for the one of the file (#485)', async () => {
     const { createImportModule } = await import('../../portal/modules/importModule.js');
     const calls = [];
