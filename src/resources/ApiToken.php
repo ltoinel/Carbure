@@ -106,10 +106,12 @@ final class ApiToken {
     /**
      * Find the user of an API token and record its use.
      *
-     * @param string $token The token
+     * @param string $token  The token
+     * @param bool   $record Record its use (last_used_at); false for a token that is
+     *                       refused anyway (given in the URL while it is disabled)
      * @return int|null The user id, or null if the token is unknown or expired
      */
-    public static function authenticate(string $token): ?int
+    public static function authenticate(string $token, bool $record = true): ?int
     {
         if (!str_starts_with($token, self::PREFIX)) {
             return null;
@@ -119,7 +121,9 @@ final class ApiToken {
         if (!$row) {
             return null;
         }
-        Db::execute("UPDATE api_tokens SET last_used_at = NOW() WHERE id = ?", "i", $row['id']);
+        if ($record) {
+            Db::execute("UPDATE api_tokens SET last_used_at = NOW() WHERE id = ?", "i", $row['id']);
+        }
         return (int)$row['user_id'];
     }
 }

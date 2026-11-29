@@ -263,7 +263,8 @@ final class Mcp {
      */
     private static function authenticate(?string $queryToken = null): int
     {
-        $token = Jwt::getTokenFromHeader() ?: self::tokenFromUrl($queryToken);
+        $headerToken = Jwt::getTokenFromHeader();
+        $token = $headerToken ?: self::tokenFromUrl($queryToken);
         $userId = null;
         if ($token) {
             if (str_starts_with($token, ApiToken::PREFIX)) {
@@ -274,11 +275,11 @@ final class Mcp {
         }
 
         if ($userId === null) {
-            if (!headers_sent()) {
-                // Where the agents that only take an URL learn how to get a token (OAuth 2.1)
-                header('WWW-Authenticate: ' . OAuth::challenge());
-            }
-            throw new Error("Unauthorized - Invalid or missing API token", 401);
+            self::unauthorized("Unauthorized - Invalid or missing API token");
+        }
+        if (!$headerToken) {
+            // Only a valid token: the administrators see that an agent still uses the URL
+            self::recordUrlToken();
         }
 
         Jwt::actAs($userId);
@@ -314,14 +315,15 @@ final class Mcp {
             self::refuseUrlToken($token);
         }
         Logger::warn("MCP: the API token passed in the URL is deprecated, use the Authorization header or OAuth");
-        self::recordUrlToken();
         return $token;
     }
 
     /**
      * Refuse an API token given in the URL while the setting is off. A valid token is
-     * recorded first, so that the administrators see that an agent still uses the URL;
-     * an unknown one gets the usual 401.
+     * recorded first, so that the administrators see that an agent still uses the URL
+     * (the token itself is not marked as used: it was refused); an unknown one gets the
+     * usual 401. Both with the OAuth challenge, so that an agent able to connect with
+     * OAuth moves to it by itself (#564).
      *
      * @param string $token The API token of the URL
      * @return never
@@ -329,13 +331,29 @@ final class Mcp {
      */
     private static function refuseUrlToken(string $token): never
     {
-        if (ApiToken::authenticate($token) === null) {
-            throw new Error("Unauthorized - Invalid or missing API token", 401);
+        if (ApiToken::authenticate($token, false) === null) {
+            self::unauthorized("Unauthorized - Invalid or missing API token");
         }
         Logger::warn("MCP: an API token passed in the URL is refused (setting off)");
         self::recordUrlToken();
-        throw new Error("Unauthorized - The token in the URL is disabled: send it in the Authorization header or connect "
-            . "with OAuth, or ask an administrator to allow the token in the URL in the AI agents tab", 401);
+        self::unauthorized("Unauthorized - The token in the URL is disabled: send it in the Authorization header or connect "
+            . "with OAuth, or ask an administrator to allow the token in the URL in the AI agents tab");
+    }
+
+    /**
+     * Answer 401 with the OAuth challenge: where the agents that only take an URL learn
+     * how to get a token (OAuth 2.1, RFC 9728).
+     *
+     * @param string $message The message of the error
+     * @return never
+     * @throws Error Always (401)
+     */
+    private static function unauthorized(string $message): never
+    {
+        if (!headers_sent()) {
+            header('WWW-Authenticate: ' . OAuth::challenge());
+        }
+        throw new Error($message, 401);
     }
 
     /**

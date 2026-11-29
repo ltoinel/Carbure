@@ -93,7 +93,8 @@ way; there is no token to copy.
       response carries the `Deprecation` and `Link` headers.
     - **After an upgrade**, the setting is off: an agent configured with `?token=` gets
       `401` until it moves to the header or OAuth, or until an administrator turns the
-      setting back on.
+      setting back on. This `401` carries the `WWW-Authenticate` header: an agent able to
+      use OAuth connects with it by itself.
     - A token already pasted in a URL must be **revoked and created again** (**My access
       tokens**), then given to the agent through the header or replaced by OAuth.
 

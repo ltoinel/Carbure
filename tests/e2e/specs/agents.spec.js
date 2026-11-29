@@ -64,6 +64,8 @@ test('the token in the URL is refused until an administrator allows it', async (
     const refused = await ping();
     expect(refused.status()).toBe(401);
     expect((await refused.json()).error).toContain('The token in the URL is disabled');
+    // With the OAuth challenge: an agent able to use OAuth moves to it by itself (#564)
+    expect(refused.headers()['www-authenticate']).toContain('/.well-known/oauth-protected-resource');
 
     await openTab(page, tr('tabAgents'));
     const allow = page.getByRole('switch', { name: tr('mcpUrlToken') });

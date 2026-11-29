@@ -388,6 +388,9 @@ class McpTest extends DatabaseTestCase
         // The administrators see that an agent still gives its token in the URL
         $this->loginAs(self::ADMIN);
         $this->assertSame(date('Y-m-d'), Mcp::settings()['url_token_last_used']);
+        // The token itself is not shown as used: it was refused (#564)
+        $hash = hash('sha256', $this->token);
+        $this->assertNull(Db::queryOne("SELECT last_used_at FROM api_tokens WHERE token_hash = ?", "s", $hash)['last_used_at']);
     }
 
     public function testAnUnknownTokenInTheUrlLeavesNoTrace()
@@ -399,6 +402,21 @@ class McpTest extends DatabaseTestCase
         } catch (Error $e) {
             $this->assertSame('Unauthorized - Invalid or missing API token', $e->getMessage());
         }
+        $this->assertNull(Mcp::settings()['url_token_last_used']);
+    }
+
+    public function testAnUnknownTokenInTheUrlIsNotRecordedWhenAllowed()
+    {
+        // Allowed: only a valid token tells the administrators that an agent uses the URL (#564)
+        Mcp::updateSettings(null, true);
+        unset($_SERVER['HTTP_AUTHORIZATION']);
+        try {
+            Mcp::handle('2.0', 'ping', 1, null, null, null, 'cbt_unknown');
+            $this->fail('Accepted');
+        } catch (Error $e) {
+            $this->assertSame(401, $e->getCode());
+        }
+        $this->loginAs(self::ADMIN);
         $this->assertNull(Mcp::settings()['url_token_last_used']);
     }
 

@@ -93,7 +93,8 @@ Carbure de la même façon ; aucun jeton n'est à copier.
       la réponse porte les en-têtes `Deprecation` et `Link`.
     - **Après une mise à jour**, le réglage est désactivé : un agent configuré avec
       `?token=` reçoit `401` jusqu'à ce qu'il passe à l'en-tête ou à OAuth, ou qu'un
-      administrateur réactive le réglage.
+      administrateur réactive le réglage. Ce `401` porte l'en-tête `WWW-Authenticate` : un
+      agent qui sait faire OAuth s'y connecte de lui-même.
     - Un jeton déjà collé dans une URL doit être **révoqué et recréé** (**Mes jetons
       d'accès**), puis donné à l'agent par l'en-tête ou remplacé par OAuth.
 
