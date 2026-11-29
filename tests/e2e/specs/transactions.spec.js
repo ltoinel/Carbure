@@ -657,7 +657,7 @@ test('imports a statement file without any account to synchronize', async ({ adm
     await expect(page.getByRole('button', { name: tr('importButton') })).toBeVisible();
 });
 
-test('a transaction already imported on one account is new on another one (#563)', async ({ adminPage: page, api }) => {
+test('a transaction already imported on one account can be imported on another one (#563)', async ({ adminPage: page, api }) => {
     const accounts = await (await api.get('/api/bank')).json();
     const first = accounts.find(a => a.account_number === 'DEMO0000001');
     const second = accounts.find(a => a.id !== first.id && a.account_number);
@@ -682,9 +682,13 @@ test('a transaction already imported on one account is new on another one (#563)
     await page.keyboard.press('Escape');
     await expect(modal).toHaveCount(0);
 
-    // Same file, another account: the preview is asked for it, the row is new
+    // Same file, another account: the preview is asked for it, the row is no longer known
+    // (only a possible duplicate of the one of the first account): it can be checked
     await importOn(second);
     await expect(modal.locator('.import-count.status-known strong')).toHaveText('0');
+    const box = modal.locator('.import-row').filter({ hasText: 'CB SERRURIER' }).getByRole('checkbox');
+    await expect(box).toBeEnabled();
+    await box.check();
     await modal.getByRole('button', { name: tr('importConfirm', { count: 1 }) }).click();
     await expect(modal).toHaveCount(0);
 
