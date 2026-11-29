@@ -178,16 +178,14 @@ foyer, quel que soit le compte bancaire ou la personne qui l'a ajouté.
   aucune lecture n'est filtrée par utilisateur.
 - **Une session volée donne donc accès à toutes les données du foyer**, même celle d'un
   compte non administrateur : activez la
-  [double authentification](#double-authentification-totp) sur chaque compte. La
-  révocation des sessions est suivie dans les tickets
-  [#533](https://github.com/ltoinel/Carbure/issues/533) et
-  [#535](https://github.com/ltoinel/Carbure/issues/535).
+  [double authentification](#double-authentification-totp) sur chaque compte. Le portail
+  garde sa session dans un cookie que ses scripts ne peuvent pas lire, et **Se déconnecter
+  partout** (ou un changement de mot de passe) ferme toutes les sessions d'un compte (voir
+  [Authentification](#authentification)).
 - Pour une **séparation stricte** (les comptes personnels d'un conjoint, un comptable qui
   ne doit voir qu'un compte), installez **une instance de Carbure distincte**, avec son
-  propre conteneur et sa propre base : c'est la seule séparation garantie. Un rôle en
-  lecture seule est prévu
-  ([#539](https://github.com/ltoinel/Carbure/issues/539)) ; il limitera les
-  modifications, pas ce qui est visible.
+  propre conteneur et sa propre base : c'est la seule séparation garantie. Le rôle
+  [lecture seule](#roles) limite les modifications, pas ce qui est visible.
 
 ### Rôles
 

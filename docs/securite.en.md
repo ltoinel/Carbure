@@ -176,15 +176,14 @@ data, whatever the bank account or the person who added it.
   by user.
 - **A stolen session therefore gives access to all the household data**, even the session
   of a non-administrator account: enable
-  [two-factor authentication](#double-authentification-totp) on every account. Session
-  revocation is tracked in issues
-  [#533](https://github.com/ltoinel/Carbure/issues/533) and
-  [#535](https://github.com/ltoinel/Carbure/issues/535).
+  [two-factor authentication](#double-authentification-totp) on every account. The portal
+  keeps its session in a cookie its scripts cannot read, and **Sign out everywhere** (or a
+  password change) closes every session of an account (see
+  [Authentication](#authentification)).
 - For a **strict separation** (a partner's personal accounts, an accountant who must see
   one account only), install **a separate Carbure instance**, with its own container and
-  its own database: it is the only guaranteed separation. A read-only role is planned
-  ([#539](https://github.com/ltoinel/Carbure/issues/539)); it will limit the changes,
-  not what is visible.
+  its own database: it is the only guaranteed separation. The [read-only](#roles) role
+  limits the changes, not what is visible.
 
 ### Roles { #roles }
 
