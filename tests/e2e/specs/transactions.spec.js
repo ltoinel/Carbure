@@ -451,8 +451,10 @@ test('keeps the search of the similar transactions compact, down to 320 px', asy
         expect(box.x + box.width).toBeLessThanOrEqual(area.x + area.width);
         expect(await body.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
 
-        // Reached with the keyboard, its focus visible
+        // Reached with the keyboard, right after the « checked » box of the amount (#577), its focus visible
         await modal.getByRole('button', { name: tr('close') }).focus();
+        await page.keyboard.press('Tab');
+        await expect(modal.getByRole('checkbox', { name: tr('transactionChecked') })).toBeFocused();
         await page.keyboard.press('Tab');
         await expect(similar).toBeFocused();
         await expect(similar).toHaveCSS('outline-style', 'solid');
