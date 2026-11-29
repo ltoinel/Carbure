@@ -33,6 +33,7 @@
     "ruleConditionOperator": "Comparison",
     "ruleConditionValue": "Text",
     "ruleConditionAmount": "Amount ({currency})",
+    "ruleConditionDirection": "Debit or credit",
     "ruleConditionRemove": "Remove the condition {number}",
     "ruleConditionAdd": "Add a condition",
     "ruleConditionsMax": "{max} conditions at most.",

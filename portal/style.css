@@ -6641,7 +6641,7 @@ button.transaction-detail-similar .material-icons {
 
 /* The summary of the rule, opening its editor: as wide as the row allows */
 button.rule-open {
-    flex: 1 1 240px;
+    flex: 1 1 180px;
     min-width: 0;
     justify-content: flex-start;
     padding: 8px 12px;

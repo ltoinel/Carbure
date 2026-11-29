@@ -1792,7 +1792,8 @@
                                 {{ t(ruleFilter.trim() ? 'ruleOrderFiltered' : 'ruleOrderHelp') }}
                             </p>
                             <p class="visually-hidden" aria-live="polite">{{ ruleOrderAnnouncement }}</p>
-                            <div v-if="loadingRules" class="transactions-hint">{{ t('loadingRules') }}</div>
+                            <!-- A reload (after a change of the household) keeps the list in place: the focus stays on its controls -->
+                            <div v-if="loadingRules && rules.length === 0" class="transactions-hint">{{ t('loadingRules') }}</div>
                             <div v-else-if="displayedRules.length === 0" class="transactions-hint">{{ t('noRules') }}</div>
                             <!-- The rules in their order: the first one that matches a transaction gives its category -->
                             <ol v-else class="rules-list">
@@ -4051,7 +4052,7 @@
                                 </div>
                                 <div class="form-group rule-condition-value">
                                     <label :for="'rule-condition-value-' + index">
-                                        {{ condition.field === 'amount' ? t('ruleConditionAmount', { currency: currencySymbol }) : t('ruleConditionValue') }}
+                                        {{ condition.field === 'amount' ? t('ruleConditionAmount', { currency: currencySymbol }) : condition.field === 'direction' ? t('ruleConditionDirection') : t('ruleConditionValue') }}
                                     </label>
                                     <select v-if="condition.field === 'direction'" :id="'rule-condition-value-' + index" v-model="condition.value">
                                         <option v-for="direction in ['debit', 'credit']" :key="direction" :value="direction">{{ t('ruleDirectionOption_' + direction) }}</option>
