@@ -52,10 +52,33 @@ final class Woob {
      * Setting encrypted by Carbure (#532): the command that prints it, between backquotes.
      * woob runs it to read the value (woob/core/backendscfg.py, DictWithCommands).
      */
-    private const ENCRYPTED_SETTING = '/^`[^`]*carbure-secret\.php\'? (v1:[A-Za-z0-9+\/=]+)`$/';
+    private const ENCRYPTED_SETTING = '/^`[^`]*carbure-secret[^` ]* (v1:[A-Za-z0-9+\/=]+)`$/';
 
-    /** Error of woob when the command of a setting fails: the key is missing or is another one */
+    /**
+     * Setting of a woob backend, "key = value" or "key: value" (RawConfigParser of woob),
+     * not "_module" and the other names woob keeps for itself: the key with its delimiter,
+     * the value, the spaces after it
+     */
+    private const SETTING_LINE = '/^((?!_)[A-Za-z0-9_]+[ \t]*[=:][ \t]*)(.*?)([ \t]*\r?)$/m';
+
+    /**
+     * Variable of the environment of woob holding the path of tools/carbure-secret.php,
+     * set by Carbure before each run of woob (protectCredentials())
+     */
+    public const SECRET_TOOL = 'CARBURE_SECRET_TOOL';
+
+    /**
+     * Command written before an encrypted value: the tool is found at run time, in
+     * SECRET_TOOL, else as "carbure-secret" on the PATH (woob run by hand in the Docker
+     * image). Never the path of the installation, which may move.
+     */
+    private const SECRET_COMMAND = '"${' . self::SECRET_TOOL . ':-carbure-secret}"';
+
+    /** Error of woob when the command of a setting fails (woob/core/backendscfg.py) */
     private const DECRYPTION_FAILED = 'The call to the external tool failed';
+
+    /** Exit code and command of the setting that failed, in that error of woob (CalledProcessError) */
+    private const FAILED_COMMAND = "/Command '(.*)' returned non-zero exit status (\d+)/";
 
     /** Hint woob adds after an error: not its cause */
     private const DEBUG_HINT = '/^Use --debug option to print backtraces/';
@@ -104,13 +127,20 @@ final class Woob {
      * Before woob runs: with a key (Secret), encrypt the credentials still in clear in the
      * file of the banks (first start with a key, bank added by hand) and those encrypted
      * with the previous key. The banks whose credentials cannot be decrypted (no key, or
-     * another one) are left out of each run of woob (unreadableBackends()).
+     * another one) are left out of each run of woob (unreadableBackends()). The commands
+     * written with the path of the installation by an older version are written again
+     * without it, with or without a key.
+     *
+     * A key that cannot be used (too short, unreadable file, no sodium extension) is
+     * logged and leaves the file as it is: it never stops woob here (removing a bank must
+     * stay possible); the runs that need to decrypt a credential fail with the reason.
      *
      * @return void
-     * @throws Exception If the key is too short
      */
     private static function protectCredentials(): void
     {
+        // Where woob finds the tool that decrypts a credential (SECRET_COMMAND)
+        putenv(self::SECRET_TOOL . '=' . Config::get('install_dir') . '/tools/carbure-secret.php');
         try {
             $file = self::backendsFile();
         } catch (Exception $e) {
@@ -119,23 +149,46 @@ final class Woob {
         if (!is_file($file)) {
             return;
         }
-        if (Secret::available()) {
-            self::rewriteBackends($file, self::encryptSettings(...));
+        $key = self::usableKey();
+        self::rewriteBackends($file, fn(string $content): string => self::encryptSettings($content, $key));
+    }
+
+    /**
+     * Whether the credentials can be encrypted, the reason logged when a key is configured
+     * but cannot be used: they would otherwise stay in clear without a word.
+     *
+     * @return bool True if a key is configured and usable
+     */
+    private static function usableKey(): bool
+    {
+        $problem = Secret::problem();
+        if ($problem !== null) {
+            Logger::error("woob: the bank credentials are not encrypted: " . $problem['message']);
+            return false;
+        }
+        try {
+            return Secret::available();
+        } catch (Exception $e) {
+            Logger::error("woob: the bank credentials are not encrypted: " . $e->getMessage());
+            return false;
         }
     }
 
     /**
      * State of the encryption of the bank credentials, for the administrators.
      *
-     * @return array{key: bool, settings: int, encrypted: int, clear: int, undecryptable: int}
-     *         key: a key is configured; settings: credentials and settings of the banks;
-     *         encrypted: those encrypted by Carbure; clear: those still in clear;
-     *         undecryptable: encrypted with a key that is no longer configured
+     * @return array{key: bool, problem: string|null, settings: int, encrypted: int, clear: int, undecryptable: int}
+     *         key: a key is configured; problem: why a configured key cannot be used
+     *         (Secret::KEY_UNREADABLE, Secret::SODIUM_MISSING), null if none; settings:
+     *         credentials and settings of the banks; encrypted: those encrypted by Carbure;
+     *         clear: those still in clear; undecryptable: encrypted with a key that is no
+     *         longer configured
      * @throws Exception If the key is too short
      */
     public static function credentialsStatus(): array
     {
-        $status = ['key' => Secret::available(), 'settings' => 0, 'encrypted' => 0, 'clear' => 0, 'undecryptable' => 0];
+        $status = ['key' => Secret::available(), 'problem' => Secret::problem()['code'] ?? null,
+            'settings' => 0, 'encrypted' => 0, 'clear' => 0, 'undecryptable' => 0];
         try {
             $file = self::backendsFile();
         } catch (Exception $e) {
@@ -240,42 +293,64 @@ final class Woob {
      */
     private static function settingLines(string $content): array
     {
-        preg_match_all('/^(?!_)[A-Za-z0-9_]+[ \t]*=[ \t]*(.*?)[ \t]*\r?$/m', $content, $matches);
-        return array_values(array_filter($matches[1], fn(string $value): bool => $value !== ''));
+        preg_match_all(self::SETTING_LINE, $content, $matches);
+        return array_values(array_filter($matches[2], fn(string $value): bool => $value !== ''));
     }
 
     /**
      * A file of woob with its credentials encrypted with the current key: the values in
      * clear, and those encrypted with the previous key. A value that no key decrypts, or a
-     * command written by hand between backquotes, is left as it is.
+     * command written by hand between backquotes, keeps its value. Without a key, only
+     * the command of the values already encrypted is written again (encryptedCommand()).
      *
      * @param string $content The content of the file
+     * @param bool   $key     A key is configured and usable
      * @return string The content to write
      */
-    private static function encryptSettings(string $content): string
+    private static function encryptSettings(string $content, bool $key = true): string
     {
-        return (string)preg_replace_callback('/^((?!_)[A-Za-z0-9_]+[ \t]*=[ \t]*)(.*?)([ \t]*\r?)$/m', function (array $m): string {
-            $value = $m[2];
-            if (preg_match(self::ENCRYPTED_SETTING, $value, $encrypted)) {
-                $clear = Secret::isCurrent($encrypted[1]) ? null : Secret::decrypt($encrypted[1]);
-            } else {
-                $clear = $value === '' || str_starts_with($value, '`') ? null : $value;
-            }
-            return $m[1] . ($clear === null ? $value : self::encryptedSetting($clear)) . $m[3];
-        }, $content);
+        return (string)preg_replace_callback(self::SETTING_LINE,
+            fn(array $m): string => $m[1] . self::protectedValue($m[2], $key) . $m[3], $content);
+    }
+
+    /**
+     * Value of a setting as written in the file of woob after protectCredentials().
+     *
+     * @param string $value The value read in the file
+     * @param bool   $key   A key is configured and usable
+     * @return string The value to write
+     */
+    private static function protectedValue(string $value, bool $key): string
+    {
+        if (preg_match(self::ENCRYPTED_SETTING, $value, $encrypted)) {
+            $clear = $key && !Secret::isCurrent($encrypted[1]) ? Secret::decrypt($encrypted[1]) : null;
+            return $clear === null ? self::encryptedCommand($encrypted[1]) : self::encryptedSetting($clear);
+        }
+        return !$key || $value === '' || str_starts_with($value, '`') ? $value : self::encryptedSetting($value);
     }
 
     /**
      * Setting written in the file of woob for an encrypted value: the command that
-     * prints it. Only content generated by Carbure between the backquotes: the path of
-     * its tool and base64.
+     * prints it.
      *
      * @param string $value The clear value
      * @return string The command between backquotes
      */
     private static function encryptedSetting(string $value): string
     {
-        return '`' . escapeshellarg(Config::get('install_dir') . '/tools/carbure-secret.php') . ' ' . Secret::encrypt($value) . '`';
+        return self::encryptedCommand(Secret::encrypt($value));
+    }
+
+    /**
+     * Command between backquotes that prints an encrypted value. Only content generated
+     * by Carbure: SECRET_COMMAND and base64.
+     *
+     * @param string $encrypted The value given by Secret::encrypt()
+     * @return string The command between backquotes
+     */
+    private static function encryptedCommand(string $encrypted): string
+    {
+        return '`' . self::SECRET_COMMAND . ' ' . $encrypted . '`';
     }
 
     /**
@@ -294,7 +369,7 @@ final class Woob {
                 $new = $rewrite($content);
                 if ($new !== $content) {
                     self::replaceBackends($file, $new);
-                    Logger::info("woob: bank credentials encrypted in the file of the banks");
+                    Logger::info("woob: bank credentials encrypted (or their command updated) in the file of the banks");
                 }
             });
         } catch (Exception $e) {
@@ -1001,9 +1076,52 @@ final class Woob {
     private static function failOnDecryption(string $stderr): void
     {
         if (str_contains($stderr, self::DECRYPTION_FAILED)) {
-            throw new Exception("The bank credentials cannot be decrypted: " . Secret::KEY . " is missing or is not the key "
-                . "they were encrypted with. Give that key back to Carbure, or connect the bank again");
+            throw new Exception(self::decryptionError($stderr));
         }
+    }
+
+    /**
+     * Cause of a failed command of a setting, from the error output of woob (the command
+     * writes its own errors there): a command written by hand, the key refused by
+     * tools/carbure-secret.php (exit code 2, its reason), the tool or php not found by the
+     * shell (126, 127), else the key missing or not the one of the value (1).
+     *
+     * @param string $stderr The error output of woob
+     * @return string The message
+     */
+    private static function decryptionError(string $stderr): string
+    {
+        $failed = preg_match(self::FAILED_COMMAND, $stderr, $m) === 1;
+        $status = $failed ? (int)$m[2] : 1;
+        if ($failed && !str_contains($m[1], 'carbure-secret')) {
+            return "A command written between backquotes in the file of the banks failed (exit code $status)";
+        }
+        if ($status === 2 && preg_match('/^carbure-secret: (.+)$/m', $stderr, $tool)) {
+            return "The bank credentials cannot be decrypted: " . trim($tool[1]);
+        }
+        if ($status === 126 || $status === 127) {
+            return "woob could not run the command that decrypts the bank credentials (exit code $status): the php command "
+                . "(command line, with the sodium extension) must be on the PATH of woob, and tools/carbure-secret.php "
+                . "executable" . self::shellError($stderr);
+        }
+        if ($status !== 1) {
+            return "The command that decrypts the bank credentials failed (exit code $status)";
+        }
+        return "The bank credentials cannot be decrypted: " . Secret::KEY . " is missing or is not the key "
+            . "they were encrypted with. Give that key back to Carbure, or connect the bank again";
+    }
+
+    /**
+     * Error of the shell or of env when a command cannot be run ("sh: 1: carbure-secret:
+     * not found", "env: 'php': No such file or directory").
+     *
+     * @param string $stderr The error output of woob
+     * @return string ": " followed by the line, or ''
+     */
+    private static function shellError(string $stderr): string
+    {
+        return preg_match('/^.*(?:not found|No such file or directory|Permission denied).*$/m', $stderr, $m)
+            ? ': ' . mb_substr(trim($m[0]), 0, 200) : '';
     }
 
     /**

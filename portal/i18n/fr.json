@@ -351,6 +351,8 @@
     "credentialsClear": "Les identifiants de vos banques sont stockés en clair sur le serveur : une copie du dossier de données (sauvegarde, disque) les contient. Donnez une clé à Carbure (CARBURE_SECRET_KEY) pour les chiffrer.",
     "credentialsUndecryptable": "Les identifiants de vos banques sont chiffrés avec une clé que Carbure n'a plus : la synchronisation échouera. Redonnez cette clé (CARBURE_SECRET_KEY), ou supprimez puis reconnectez les banques.",
     "credentialsKeyError": "Clé de chiffrement des identifiants bancaires invalide : {error}",
+    "credentialsKeyUnreadable": "La clé de chiffrement des identifiants bancaires est configurée, mais son fichier (CARBURE_SECRET_KEY_FILE) ne peut pas être lu par le serveur : les identifiants restent en clair. Vérifiez le chemin et les droits du fichier.",
+    "credentialsNoSodium": "La clé de chiffrement des identifiants bancaires est configurée, mais l'extension sodium de PHP manque : les identifiants restent en clair. Installez l'extension sodium.",
     "credentialsLearnMore": "En savoir plus",
     "connectNewBank": "Connecter une nouvelle banque…",
     "bankSetupLoading": "Chargement des informations demandées par la banque…",

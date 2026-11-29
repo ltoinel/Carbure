@@ -119,6 +119,13 @@ export function createAccountsModule(getApiService) {
                 if (status.error) {
                     return { level: 'error', text: this.t('credentialsKeyError', { error: status.error }) };
                 }
+                // A key configured that cannot be used: the credentials stay in clear
+                if (status.problem === 'key_unreadable') {
+                    return { level: 'error', text: this.t('credentialsKeyUnreadable') };
+                }
+                if (status.problem === 'sodium_missing') {
+                    return { level: 'error', text: this.t('credentialsNoSodium') };
+                }
                 if (status.undecryptable > 0 || (!status.key && status.encrypted > 0)) {
                     return { level: 'error', text: this.t('credentialsUndecryptable') };
                 }

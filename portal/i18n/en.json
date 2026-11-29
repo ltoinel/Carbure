@@ -351,6 +351,8 @@
     "credentialsClear": "The credentials of your banks are stored in plaintext on the server: a copy of the data folder (backup, disk) holds them. Give Carbure a key (CARBURE_SECRET_KEY) to encrypt them.",
     "credentialsUndecryptable": "The credentials of your banks are encrypted with a key Carbure no longer has: the synchronization will fail. Give that key back (CARBURE_SECRET_KEY), or remove the banks and connect them again.",
     "credentialsKeyError": "Invalid encryption key of the bank credentials: {error}",
+    "credentialsKeyUnreadable": "The encryption key of the bank credentials is configured, but its file (CARBURE_SECRET_KEY_FILE) cannot be read by the server: the credentials stay in plaintext. Check the path and the permissions of the file.",
+    "credentialsNoSodium": "The encryption key of the bank credentials is configured, but the sodium extension of PHP is missing: the credentials stay in plaintext. Install the sodium extension.",
     "credentialsLearnMore": "Learn more",
     "connectNewBank": "Connect a new bank…",
     "bankSetupLoading": "Loading the information asked by the bank…",

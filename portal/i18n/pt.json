@@ -351,6 +351,8 @@
     "credentialsClear": "As credenciais dos seus bancos estão guardadas em claro no servidor: uma cópia da pasta de dados (cópia de segurança, disco) contém-nas. Dê uma chave ao Carbure (CARBURE_SECRET_KEY) para as cifrar.",
     "credentialsUndecryptable": "As credenciais dos seus bancos estão cifradas com uma chave que o Carbure já não tem: a sincronização vai falhar. Volte a indicar essa chave (CARBURE_SECRET_KEY), ou remova os bancos e ligue-os novamente.",
     "credentialsKeyError": "Chave de cifra das credenciais bancárias inválida: {error}",
+    "credentialsKeyUnreadable": "A chave de cifra das credenciais bancárias está configurada, mas o servidor não consegue ler o seu ficheiro (CARBURE_SECRET_KEY_FILE): as credenciais ficam em claro. Verifique o caminho e as permissões do ficheiro.",
+    "credentialsNoSodium": "A chave de cifra das credenciais bancárias está configurada, mas falta a extensão sodium do PHP: as credenciais ficam em claro. Instale a extensão sodium.",
     "credentialsLearnMore": "Saber mais",
     "connectNewBank": "Ligar um novo banco…",
     "bankSetupLoading": "A carregar as informações pedidas pelo banco…",

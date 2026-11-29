@@ -351,6 +351,8 @@
     "credentialsClear": "Die Zugangsdaten Ihrer Banken sind im Klartext auf dem Server gespeichert: Eine Kopie des Datenordners (Backup, Festplatte) enthält sie. Geben Sie Carbure einen Schlüssel (CARBURE_SECRET_KEY), um sie zu verschlüsseln.",
     "credentialsUndecryptable": "Die Zugangsdaten Ihrer Banken sind mit einem Schlüssel verschlüsselt, den Carbure nicht mehr hat: Die Synchronisierung wird fehlschlagen. Geben Sie diesen Schlüssel wieder an (CARBURE_SECRET_KEY) oder entfernen Sie die Banken und verbinden Sie sie erneut.",
     "credentialsKeyError": "Ungültiger Verschlüsselungsschlüssel der Bankzugangsdaten: {error}",
+    "credentialsKeyUnreadable": "Der Verschlüsselungsschlüssel der Bankzugangsdaten ist konfiguriert, aber seine Datei (CARBURE_SECRET_KEY_FILE) kann vom Server nicht gelesen werden: die Zugangsdaten bleiben im Klartext. Prüfen Sie den Pfad und die Rechte der Datei.",
+    "credentialsNoSodium": "Der Verschlüsselungsschlüssel der Bankzugangsdaten ist konfiguriert, aber die PHP-Erweiterung sodium fehlt: die Zugangsdaten bleiben im Klartext. Installieren Sie die Erweiterung sodium.",
     "credentialsLearnMore": "Mehr erfahren",
     "connectNewBank": "Neue Bank verbinden…",
     "bankSetupLoading": "Von der Bank angeforderte Angaben werden geladen…",

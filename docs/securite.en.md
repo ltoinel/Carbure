@@ -508,12 +508,23 @@ environment of the woob process and prints the value: it only goes through the p
 woob, never to the disk nor to a command line. A value between backquotes typed in the
 portal is still refused.
 
+The file of the banks does not hold the path of the installation:
+`` `"${CARBURE_SECRET_TOOL:-carbure-secret}" v1:…` ``. Carbure gives woob the path of its
+tool (`CARBURE_SECRET_TOOL`) at each call; woob run by hand finds `carbure-secret` on its
+`PATH` (a link provided by the Docker image). Moving the installation therefore breaks no
+bank; the lines written by a previous version (absolute path) are written again at the
+next call to woob, even without a key. Both syntaxes of woob, `key = value` and
+`key: value`, are encrypted.
+
 | Situation | What happens |
 |---|---|
 | No key | Today's behaviour (credentials in plaintext); a warning is shown to the administrators on the **Accounts** page |
 | Key added | The plaintext credentials are encrypted before the next call to woob |
 | Key to replace | Give the new one in `CARBURE_SECRET_KEY` and the old one in `CARBURE_SECRET_KEY_OLD`: everything is encrypted again at the next call to woob, then remove the old one |
+| Unusable key | Key file unreadable (`CARBURE_SECRET_KEY_FILE` missing, permissions) or PHP `sodium` extension missing: the credentials stay in plaintext, as without a key, but the cause is logged at each call to woob and shown on the **Accounts** page |
+| Key too short | Reported on the **Accounts** page and in the logs; the synchronizations that must decrypt fail with the cause, removing a bank stays possible |
 | Key missing or different | The banks whose credentials the key cannot read are left out of woob: the others keep syncing, theirs fail with "The credentials of the bank … cannot be decrypted"; the **Accounts** page reports it |
+| Tool not found | A synchronization that fails because woob cannot run `php` or the tool (exit code 126 or 127) says so ("woob could not run the command that decrypts…"), without blaming the key |
 | Key lost | Remove the banks on the **Accounts** page then connect them again: the transactions are kept |
 
 **Limits.**
@@ -524,6 +535,12 @@ portal is still refused.
   written by woob and stay in plaintext.
 - Outside Docker, the `php` command (command line, with the `sodium` extension) must be
   reachable by the web server user, and `tools/carbure-secret.php` executable.
+- Outside Docker, PHP-FPM clears the environment of the scripts by default: the key then
+  reaches neither Carbure nor woob. In the PHP-FPM pool (`www.conf`), set `clear_env = no`
+  (the Docker image does), or pass the key with `env[CARBURE_SECRET_KEY_FILE] = /path`.
+- woob starts the tool once per encrypted setting (login and password of each bank): a few
+  tens of milliseconds each, negligible next to the synchronization. Caching them
+  decrypted would put them back on the disk.
 
 ## Security scans { #analyses-de-securite }
 

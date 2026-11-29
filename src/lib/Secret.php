@@ -38,6 +38,12 @@ final class Secret {
     /** Shortest key accepted (characters) */
     public const MIN_LENGTH = 32;
 
+    /** Why a configured key is not used: its file cannot be read */
+    public const KEY_UNREADABLE = 'key_unreadable';
+
+    /** Why a configured key is not used: the sodium extension of PHP is missing */
+    public const SODIUM_MISSING = 'sodium_missing';
+
     /**
      * Whether the credentials can be encrypted: a key is configured and libsodium is there.
      *
@@ -46,7 +52,28 @@ final class Secret {
      */
     public static function available(): bool
     {
-        return function_exists('sodium_crypto_secretbox') && self::key(self::KEY) !== null;
+        return self::key(self::KEY) !== null;
+    }
+
+    /**
+     * Why a key is configured but cannot be used, the credentials then staying in clear
+     * (as without a key) where they should be encrypted: its file cannot be read (missing,
+     * permissions), or PHP has no sodium extension.
+     *
+     * @return array{code: string, message: string}|null The reason (code KEY_UNREADABLE or
+     *         SODIUM_MISSING, message in English), null if none
+     */
+    public static function problem(): ?array
+    {
+        $secret = self::secret(self::KEY);
+        if ($secret === null && self::fileNamed(self::KEY)) {
+            return ['code' => self::KEY_UNREADABLE, 'message' => "the key file " . self::file(self::KEY) . " ("
+                . self::KEY . "_FILE) cannot be read by " . self::user()];
+        }
+        if ($secret !== null && !self::sodium()) {
+            return ['code' => self::SODIUM_MISSING, 'message' => self::KEY . " is set but the sodium extension of PHP is missing"];
+        }
+        return null;
     }
 
     /**
@@ -119,26 +146,82 @@ final class Secret {
     }
 
     /**
-     * Key of 32 bytes derived from a configured secret: the variable, else the file named
-     * by <variable>_FILE, else the Docker secret of the same name.
+     * Key of 32 bytes derived from a configured secret (secret()).
      *
      * @param string $name KEY or OLD_KEY
-     * @return string|null The key, null if not configured
+     * @return string|null The key, null if not configured or without the sodium extension
      * @throws Exception If the secret is shorter than MIN_LENGTH characters
      */
     private static function key(string $name): ?string
     {
-        $secret = getenv($name);
-        if (!is_string($secret) || $secret === '') {
-            $file = getenv($name . '_FILE') ?: self::SECRET_FILES[$name];
-            $secret = is_readable($file) ? trim((string)file_get_contents($file)) : '';
-        }
-        if ($secret === '') {
+        $secret = self::secret($name);
+        if ($secret === null || !self::sodium()) {
             return null;
         }
         if (strlen($secret) < self::MIN_LENGTH) {
             throw new Exception("$name is too short: at least " . self::MIN_LENGTH . " characters (e.g. openssl rand -base64 32)");
         }
         return sodium_crypto_generichash($secret, '', SODIUM_CRYPTO_SECRETBOX_KEYBYTES);
+    }
+
+    /**
+     * Configured secret: the variable, else the file named by <variable>_FILE, else the
+     * Docker secret of the same name.
+     *
+     * @param string $name KEY or OLD_KEY
+     * @return string|null The secret, null if not configured or its file cannot be read
+     */
+    private static function secret(string $name): ?string
+    {
+        $secret = getenv($name);
+        if (!is_string($secret) || $secret === '') {
+            $file = self::file($name);
+            $secret = is_readable($file) ? trim((string)@file_get_contents($file)) : '';
+        }
+        return $secret === '' ? null : $secret;
+    }
+
+    /**
+     * File of a secret: the one named by <variable>_FILE, else the Docker secret.
+     *
+     * @param string $name KEY or OLD_KEY
+     * @return string The path
+     */
+    private static function file(string $name): string
+    {
+        return getenv($name . '_FILE') ?: self::SECRET_FILES[$name];
+    }
+
+    /**
+     * Whether a file of a secret is configured: named by <variable>_FILE, or a Docker
+     * secret that exists (even unreadable).
+     *
+     * @param string $name KEY or OLD_KEY
+     * @return bool
+     */
+    private static function fileNamed(string $name): bool
+    {
+        return (string)getenv($name . '_FILE') !== '' || file_exists(self::SECRET_FILES[$name]);
+    }
+
+    /**
+     * Whether the sodium extension of PHP is there.
+     *
+     * @return bool
+     */
+    private static function sodium(): bool
+    {
+        return function_exists('sodium_crypto_secretbox');
+    }
+
+    /**
+     * User running PHP, for a message.
+     *
+     * @return string "the user <name>" (posix extension), else "the user of PHP"
+     */
+    private static function user(): string
+    {
+        $user = function_exists('posix_getpwuid') ? posix_getpwuid(posix_geteuid()) : false;
+        return is_array($user) ? "the user {$user['name']}" : "the user of PHP";
     }
 }

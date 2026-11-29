@@ -76,9 +76,12 @@ COPY --chown=www-data:www-data . .
 
 # Data of the instance in the volume /data, seen by Carbure as data/:
 # conf/ (prod.ini written by the installation wizard), logs/, cache/, woob/
+# carbure-secret on the PATH: woob run by hand in the container (docker exec) still reads
+# the encrypted bank credentials (Carbure gives woob its path in CARBURE_SECRET_TOOL)
 RUN echo "${CARBURE_VERSION#v}" > VERSION \
     && ln -s /data /var/www/carbure/data \
-    && chmod +x docker/entrypoint.sh
+    && chmod +x docker/entrypoint.sh tools/carbure-secret.php \
+    && ln -s /var/www/carbure/tools/carbure-secret.php /usr/local/bin/carbure-secret
 
 # Command run by the synchronization to call woob (its settings live in /data)
 ENV CARBURE_WOOB_PATH="env HOME=/data/woob woob"

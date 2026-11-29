@@ -511,12 +511,23 @@ l'environnement du processus woob et affiche la valeur : elle ne passe que par l
 vers woob, jamais sur le disque ni sur une ligne de commande. Une valeur entre accents
 graves saisie dans le portail reste refusée.
 
+Le fichier des banques ne contient pas le chemin de l'installation :
+`` `"${CARBURE_SECRET_TOOL:-carbure-secret}" v1:…` ``. Carbure donne à woob le chemin de
+son outil (`CARBURE_SECRET_TOOL`) à chaque appel ; woob lancé à la main trouve
+`carbure-secret` dans son `PATH` (lien fourni par l'image Docker). Déplacer
+l'installation ne casse donc aucune banque ; les lignes écrites par une version précédente
+(chemin absolu) sont réécrites au prochain appel à woob, même sans clé. Les deux syntaxes
+de woob, `clé = valeur` et `clé: valeur`, sont chiffrées.
+
 | Situation | Ce qui se passe |
 |---|---|
 | Pas de clé | Comportement actuel (identifiants en clair) ; un avertissement s'affiche aux administrateurs sur la page **Comptes** |
 | Clé ajoutée | Les identifiants en clair sont chiffrés avant le prochain appel à woob |
 | Clé à remplacer | Donnez la nouvelle dans `CARBURE_SECRET_KEY` et l'ancienne dans `CARBURE_SECRET_KEY_OLD` : tout est rechiffré au prochain appel à woob, puis retirez l'ancienne |
+| Clé inutilisable | Fichier de la clé illisible (`CARBURE_SECRET_KEY_FILE` absent, droits) ou extension `sodium` de PHP manquante : les identifiants restent en clair, comme sans clé, mais la cause est journalisée à chaque appel à woob et affichée sur la page **Comptes** |
+| Clé trop courte | Signalée sur la page **Comptes** et dans les journaux ; les synchronisations qui doivent déchiffrer échouent avec la cause, la suppression d'une banque reste possible |
 | Clé absente ou différente | Les banques dont la clé ne lit pas les identifiants sont écartées de woob : les autres continuent de se synchroniser, les leurs échouent avec « The credentials of the bank … cannot be decrypted » ; la page **Comptes** le signale |
+| Outil introuvable | Une synchronisation qui échoue parce que woob ne peut pas lancer `php` ou l'outil (code 126 ou 127) le dit (« woob could not run the command that decrypts… »), sans mettre en cause la clé |
 | Clé perdue | Supprimez les banques dans la page **Comptes** puis reconnectez-les : les transactions sont conservées |
 
 **Limites.**
@@ -527,6 +538,12 @@ graves saisie dans le portail reste refusée.
   confiance) sont écrites par woob et restent en clair.
 - Hors Docker, la commande `php` (ligne de commande, avec l'extension `sodium`) doit être
   accessible à l'utilisateur du serveur web, et `tools/carbure-secret.php` exécutable.
+- Hors Docker, PHP-FPM vide par défaut l'environnement des scripts : la clé n'arrive alors
+  ni à Carbure ni à woob. Dans le pool de PHP-FPM (`www.conf`), mettez `clear_env = no`
+  (l'image Docker le fait), ou passez la clé par `env[CARBURE_SECRET_KEY_FILE] = /chemin`.
+- woob lance l'outil une fois par identifiant chiffré (identifiant et mot de passe de
+  chaque banque) : quelques dizaines de millisecondes chacun, négligeables devant la
+  synchronisation. Les garder déchiffrés en cache les remettrait sur le disque.
 
 ## Analyses de sécurité
 

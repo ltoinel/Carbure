@@ -625,6 +625,20 @@ test('accounts: renaming a connected bank updates it in the list', async () => {
     assert.deepEqual(toasts, ['bankConnectionRenamed']);
 });
 
+test('accounts: a key configured that cannot be used is reported, not taken for credentials in clear', async () => {
+    const { createAccountsModule } = await import('../../portal/modules/accountsModule.js');
+    const { computed } = createAccountsModule(() => ({}));
+    const notice = bankCredentials => computed.bankCredentialsNotice.call({ bankCredentials, t: key => key });
+    const status = { key: false, problem: null, settings: 2, encrypted: 0, clear: 2, undecryptable: 0 };
+    assert.deepEqual(notice(status), { level: 'warning', text: 'credentialsClear' });
+    assert.deepEqual(notice({ ...status, problem: 'key_unreadable' }), { level: 'error', text: 'credentialsKeyUnreadable' });
+    assert.deepEqual(notice({ ...status, problem: 'sodium_missing' }), { level: 'error', text: 'credentialsNoSodium' });
+    // A server older than the reason: unchanged
+    const { problem, ...older } = status;
+    assert.deepEqual(notice(older), { level: 'warning', text: 'credentialsClear' });
+    assert.equal(notice({ ...status, clear: 0 }), null);
+});
+
 test('accounts: removing a connected bank asks first in a modal, with the number of its followed accounts', async () => {
     const { createAccountsModule } = await import('../../portal/modules/accountsModule.js');
     const removed = [];
