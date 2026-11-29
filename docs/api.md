@@ -100,7 +100,7 @@ premier plan ; ensuite, l'en-tête de chaque réponse suffit (voir ci-dessous).
 |---|---|
 | `transactions` | synchronisation (transaction nouvelle ou modifiée, catégorie trouvée), `POST /transaction/import`, `POST /transaction`, `PUT /transaction`, `PUT /transaction/category`, `PUT /transaction/categories`, `PUT /transaction/comment`, `PUT /transaction/date`, `PUT /transaction/pointed`, `PUT /transaction/split`, `PUT /transaction/tags`, `DELETE /tag`, `DELETE /transaction`, règles appliquées à l'historique, `DELETE /category` |
 | `accounts` | synchronisation (compte en erreur, réparé ou autre erreur), `POST`/`PUT`/`DELETE /bank`, `/bank/backend` |
-| `categories` | `POST`/`PUT`/`DELETE /category`, `/category/keyword`, `PUT /category/keyword/settings` |
+| `categories` | `POST`/`PUT`/`DELETE /category`, `/category/keyword`, `PUT /category/keyword/settings`, `POST`/`PUT`/`DELETE /rule`, `PUT /rule/order` |
 | `budgets` | `POST /budget`, `POST /budget/copy`, `DELETE /category` |
 | `insights` | `POST`/`PUT`/`DELETE /insight`, `PUT /insight/enabled`, `PUT /insight/order` |
 | `settings` | `PUT /system/config`, `PUT /budget/trends/charts` |
@@ -1165,8 +1165,8 @@ Gestion des insights, avec leur requête SQL (`GET` renvoie aussi `enabled`) :
 La requête doit être un unique `SELECT` renvoyant une colonne `amount`, sans `;` ni
 commentaire ni `\`, sans mot-clé d'écriture, d'administration, de fichier ou de
 temporisation, et ne lit que les tables du budget (`bank_transaction`,
-`bank_transaction_category`, `bank_transaction_category_keyword`, `budget`,
-`bank_account`, `bank_backend`, sans nom de base). Elle est testée sur le mois courant avant
+`bank_transaction_category`, `bank_transaction_category_keyword`, `category_rule`,
+`category_rule_condition`, `budget`, `bank_account`, `bank_backend`, sans nom de base). Elle est testée sur le mois courant avant
 l'enregistrement (`400` avec la cause sinon) et exécutée dans une transaction en lecture
 seule, en 5 secondes au plus (au-delà : `400` à l'enregistrement, `0` dans les listes). `POST` et `PUT` renvoient l'insight avec
 le montant du mois courant.
@@ -1195,14 +1195,18 @@ transactions passent en catégorie 0 et les budgets et règles de la catégorie 
 ### `GET /category/keyword`
 
 Règles de catégorisation automatique : `id`, `keyword`, `category`, `category_name`,
-`notify`, `amount` (montant en valeur absolue, `null` : tous les montants).
+`notify`, `amount` (montant en valeur absolue, `null` : tous les montants). Seules les
+règles simples (« libellé contient », au plus « montant = », activées) y figurent : les
+autres se lisent par [`GET /rule`](#get-rule).
 
 ### `POST /category/keyword` — administrateur
 
 `keyword` (1 à 60 caractères, enregistré en majuscules), `category` : ajoute une règle.
 `amount` (facultatif, `"10"`, `"10,50"`, `-10`…) : la règle ne reconnaît que les transactions
 de ce montant en valeur absolue, au centime près (une dépense de -10,00 comme un revenu
-de 10,00), et l'emporte sur les règles sans montant ; vide ou absent : tous les montants.
+de 10,00), et l'emporte sur les règles sans montant (elle est placée après les autres
+règles avec un montant, avant la première qui n'en a pas ; sans montant, après toutes les
+règles) ; vide ou absent : tous les montants.
 La réponse contient `amount` (`"10.00"` ou `null`).
 Erreurs : 400 mot-clé vide ou montant invalide (`rule_amount_invalid`), 404 catégorie
 inconnue, 409 mot-clé déjà existant sans montant (`keyword_exists`) ou avec ce montant
@@ -1224,12 +1228,13 @@ qui contient le mot-clé envoie alors une notification à tous les utilisateurs 
 ### `GET /category/keyword/count?id=` — administrateur
 
 Nombre de transactions reconnues par la règle (`matching` : libellé contenant le mot-clé,
-de son montant si elle en a un, sans celles d'une règle avec un montant sinon), dont celles
-déjà dans la catégorie de la règle (`categorized`).
+de son montant si elle en a un, sans celles d'une règle avec un montant placée avant elle),
+dont celles déjà dans la catégorie de la règle (`categorized`). Créer ou modifier une règle
+par mot-clé l'applique à ces mêmes transactions, comme avant les règles à conditions.
 
 ### `DELETE /category/keyword` — administrateur
 
-`id` : supprime une règle (404 si inconnue).
+`id` : supprime une règle (404 si inconnue), à conditions ou non.
 
 ### `POST /category/keyword/apply` — administrateur
 
@@ -1253,6 +1258,74 @@ déjà catégorisées de l'historique (désactivé par défaut).
 Activé, la resynchronisation et la création ou la modification d'une règle ne catégorisent
 que les transactions sans catégorie ou catégorisées par une règle ; les catégories d'origine
 inconnue sont alors conservées aussi.
+
+### Règles à conditions (`/rule`)
+
+Depuis la migration `2026-11-29_category_rule`, une règle a une ou plusieurs
+**conditions** et un mode `match` : `all` (toutes les conditions) ou `any` (au moins une).
+Les règles sont essayées dans l'ordre de leur `position` : **la première qui correspond
+donne sa catégorie**. Les règles par mot-clé ci-dessus sont des règles simples (une
+condition « libellé contient », au plus une « montant = ») : elles restent lisibles et
+modifiables par `/category/keyword` (anciennes applications, MCP), avec les mêmes `id`.
+Une condition est `{"field", "operator", "value"}` :
+
+| `field` | `operator` | `value` |
+|---|---|---|
+| `label` | `contains`, `starts_with`, `ends_with`, `equals`, `not_contains` | Texte de 1 à 60 caractères, enregistré en majuscules ; les accents comptent, comme pour les mots-clés |
+| `amount` | `=`, `<>`, `<`, `<=`, `>`, `>=` | Montant comparé en **valeur absolue** au centime près (`"50"`, `"10,50"`) |
+| `direction` | `=` | `debit` (montant négatif) ou `credit` (montant positif) ; un montant nul n'est ni l'un ni l'autre |
+
+Pas d'expression régulière ; 10 conditions au plus par règle. Avant la migration, les
+routes de lecture renvoient les règles par mot-clé sous cette forme et les routes
+d'écriture répondent `409` (`rule_migration`).
+
+#### `GET /rule`
+
+Les règles dans leur ordre : `id`, `position`, `category`, `category_name`, `notify`,
+`match`, `enabled`, `conditions`, `created_at`, `updated_at`.
+
+#### `POST /rule`, `PUT /rule`, `DELETE /rule?id=` — administrateur
+
+`category`, `conditions` et, facultatifs, `match` (`all` par défaut), `notify`, `enabled`
+(`false` : la règle est gardée mais jamais appliquée) : ajoute une règle, placée après les
+autres. `PUT` prend aussi `id` et conserve la place de la règle ; `match`, `notify` et
+`enabled` absents y sont inchangés. La règle est aussitôt appliquée à l'historique là où
+elle est la première à correspondre (`applied` : transactions recatégorisées), avec les
+mêmes limites que `POST /category/keyword/apply`. Erreurs : `400` (`rule_conditions_empty`,
+`rule_conditions_limit`, `rule_condition_field_invalid`, `rule_condition_operator_invalid`,
+`keyword_length`, `rule_amount_invalid`, `rule_direction_invalid`, `rule_match_invalid`),
+`404` (`category_not_found`, `rule_not_found`).
+
+```bash
+curl -X POST https://exemple.fr/api/rule -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"category":9,"conditions":[{"field":"label","operator":"contains","value":"amazon"},
+       {"field":"amount","operator":">","value":"50"},{"field":"direction","operator":"=","value":"debit"}]}'
+```
+
+#### `PUT /rule/order` — administrateur
+
+`ids` : tous les identifiants des règles dans le nouvel ordre (`400` `rule_order_invalid`
+s'il en manque, en trop ou en double). Renvoie les règles. Rien n'est réappliqué :
+`POST /rule/apply` le fait.
+
+#### `POST /rule/count` — administrateur
+
+Aperçu d'une règle non enregistrée : `conditions`, `match`, `category` (facultatif).
+Renvoie `matching` (transactions reconnues par ces conditions, quelles que soient les
+autres règles), `categorized` (déjà dans `category`) et `samples` (les 5 plus récentes :
+`id`, `date`, `label`, `amount`, `category`).
+
+#### `GET /rule/count?id=` — administrateur
+
+Pour une règle enregistrée : `matching`, les transactions dont elle est la première règle
+à correspondre (aucune si elle est désactivée), et `categorized`, celles déjà dans sa
+catégorie.
+
+#### `POST /rule/apply` — administrateur
+
+Comme `POST /category/keyword/apply` : toutes les règles sur tout l'historique, la première
+qui correspond l'emporte. Renvoie `{ "updated": … }`.
 
 ## Appareils
 
@@ -1367,13 +1440,20 @@ Toutes répondent `403` (`access_denied`) quand le serveur MCP est désactivé.
 ## Sauvegarde
 
 Le portail fabrique le ZIP d'un export et lit celui d'un import : l'API n'échange que du
-JSON. Données (dans l'ordre de leurs dépendances) : `categories`, `rules`, `budgets`,
+JSON. Données (dans l'ordre de leurs dépendances) : `categories`, `rules`, `category_rules`,
+`rule_conditions`, `budgets`,
 `insights`, `insight_alerts`, `transactions`, `deleted_transactions`, `tags`,
 `transaction_tags`. Le propriétaire d'une transaction (`user`), l'auteur d'une suppression
 et l'utilisateur d'une alerte d'insight (`user_id`) sont écrits par leur identifiant de
 connexion. `insight_alerts` (`user_id`, `insight_id`, `direction`, `threshold`,
 `notified_month`) n'est proposé qu'une fois la migration `2026-11-03_insight_alert`
-appliquée ; avant, il est ignoré à l'import. Jamais exportés : utilisateurs, mots de passe, jetons, OAuth, appareils,
+appliquée ; avant, il est ignoré à l'import. `category_rules` (`id`, `position`,
+`category`, `notify`, `match_mode`, `enabled`, `created_at`, `updated_at`) et
+`rule_conditions` (`id`, `rule`, `field`, `operator`, `value`, vérifiées comme à
+l'enregistrement) sont les règles à conditions (migration `2026-11-29_category_rule`) ;
+`rules` reste la copie des règles simples. Importées, les règles à conditions réécrivent
+`rules` ; une ancienne sauvegarde qui n'a que `rules` devient des règles à conditions. Ces
+trois données se purgent ensemble. Jamais exportés : utilisateurs, mots de passe, jetons, OAuth, appareils,
 réglages, connexions et comptes bancaires, alertes de budget envoyées.
 
 ### `GET /backup` — administrateur

@@ -34,7 +34,7 @@ you type):
   `CALL`, `LOCK`, `USER`, `PASSWORD`… (full list in `src/resources/Insight.php`);
   the `user` column of transactions therefore cannot be read;
 - **only the budget tables can be read**: `bank_transaction`,
-  `bank_transaction_category`, `bank_transaction_category_keyword` (categorization
+  `bank_transaction_category`, `category_rule` and `category_rule_condition` (rules with conditions), `bank_transaction_category_keyword` (categorization
   rules), `budget`, `bank_account` and `bank_backend` (bank connections), `tag` and
   `transaction_tag` (project tags), with no
   database name in front (`carbure.bank_transaction` is rejected). Any other table is rejected:

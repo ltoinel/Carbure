@@ -28,6 +28,7 @@ use Carbure\Lib\Installer;
 use Carbure\Lib\Jwt;
 use Carbure\Lib\Logger;
 use Carbure\Lib\Migrator;
+use Carbure\Lib\RuleConditions;
 use Error;
 use RuntimeException;
 use Throwable;
@@ -40,6 +41,7 @@ final class Backup {
     private const CATEGORY_REFERENCES = [
         ['bank_transaction_category', 'parent_category', 'categories'],
         ['bank_transaction_category_keyword', 'category', 'rules'],
+        ['category_rule', 'category', 'category_rules'],
         ['budget', 'category', 'budgets'],
         ['bank_transaction', 'category', 'transactions'],
     ];
@@ -126,6 +128,9 @@ final class Backup {
         if (isset($rows['insights'])) {
             $rows['insights'] = self::checkInsights($rows['insights']);
         }
+        if (isset($rows['rule_conditions'])) {
+            $rows['rule_conditions'] = self::checkConditions($rows['rule_conditions']);
+        }
 
         // In place: the rows of a large import are not copied
         $rows = self::dropUnknownUsers($rows);
@@ -159,14 +164,16 @@ final class Backup {
 
     /**
      * The datasets whose table is there: without insight_alerts before the migration
-     * 2026-11-03_insight_alert.
+     * 2026-11-03_insight_alert, without category_rules and rule_conditions before the
+     * migration 2026-11-29_category_rule.
      *
      * @param list<string> $names The datasets
      * @return list<string> The datasets available, in the same order
      */
     public static function available(array $names): array
     {
-        return array_values(array_filter($names, fn(string $name): bool => $name !== 'insight_alerts' || InsightAlert::ready()));
+        $ready = ['insight_alerts' => InsightAlert::ready(...), 'category_rules' => Rule::ready(...), 'rule_conditions' => Rule::ready(...)];
+        return array_values(array_filter($names, fn(string $name): bool => !isset($ready[$name]) || $ready[$name]()));
     }
 
     /**
@@ -294,6 +301,27 @@ final class Backup {
     }
 
     /**
+     * Check the imported conditions of the rules as when they are saved (Carbure\Lib\RuleConditions),
+     * and normalize them the same way.
+     *
+     * @param list<list<mixed>> $conditions The values of the conditions (id, rule, field, operator, value)
+     * @return list<list<mixed>> The values as saved by Rule (label in upper case, amount with 2 decimals...)
+     * @throws Error 400 If a condition is invalid
+     */
+    private static function checkConditions(array $conditions): array
+    {
+        foreach ($conditions as $index => [$id, $rule, $field, $operator, $value]) {
+            try {
+                $condition = RuleConditions::normalize([['field' => $field, 'operator' => $operator, 'value' => $value]])[0];
+                $conditions[$index] = [$id, $rule, $condition['field'], $condition['operator'], $condition['value']];
+            } catch (Error $e) {
+                throw new Error("rule_conditions, row " . ($index + 1) . ": " . $e->getMessage(), 400);
+            }
+        }
+        return $conditions;
+    }
+
+    /**
      * Replace the usernames of the rows by user ids, in place: a username unknown here
      * becomes the administrator who imports (the rows of drop_unknown_users are dropped
      * before); no user stays none where a column accepts it (deleted
@@ -364,6 +392,7 @@ final class Backup {
             foreach ($rows as $name => $values) {
                 $imported[$name] = self::insert($name, $values);
             }
+            self::afterRules($rows);
             self::afterCategories(isset($rows['categories']));
             if (isset($rows['insights']) || isset($rows['insight_alerts'])) {
                 InsightAlert::dropOrphans();
@@ -403,6 +432,25 @@ final class Backup {
     }
 
     /**
+     * Once the rows are written, keep the two forms of the rules together: imported rules
+     * with conditions rewrite the keyword rules (their conditions without rule dropped);
+     * keyword rules imported alone (a backup made before the migration
+     * 2026-11-29_category_rule) become the rules with conditions.
+     *
+     * @param array<string, list<list<mixed>>> $rows The values of the rows by dataset
+     * @return void
+     */
+    private static function afterRules(array $rows): void
+    {
+        if (isset($rows['category_rules']) || isset($rows['rule_conditions'])) {
+            Rule::dropOrphans();
+            Rule::syncLegacy();
+        } elseif (isset($rows['rules']) && Rule::ready()) {
+            Rule::fromKeywordTable(Db::getConnection());
+        }
+    }
+
+    /**
      * Once the rows are written: category 0 (default category of the transactions)
      * created if the imported categories miss it, the budget alerts of the categories
      * that no longer exist deleted, and every reference to a category checked.
@@ -418,6 +466,9 @@ final class Backup {
             Db::query("DELETE a FROM budget_alert a LEFT JOIN bank_transaction_category c ON c.id = a.category WHERE c.id IS NULL");
         }
         foreach (self::CATEGORY_REFERENCES as [$table, $column, $name]) {
+            if (self::available([$name]) === []) {
+                continue;
+            }
             $missing = Db::select("SELECT DISTINCT t.`$column` AS id FROM `$table` t
                 LEFT JOIN bank_transaction_category c ON c.id = t.`$column` WHERE c.id IS NULL ORDER BY id LIMIT 10", "")->fetch_all(MYSQLI_ASSOC);
             if ($missing !== []) {

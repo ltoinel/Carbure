@@ -303,7 +303,7 @@ administrator can manage them, and each query is guarded:
   administration, file (`INTO OUTFILE`, `LOAD_FILE`) or delay (`SLEEP`,
   `BENCHMARK`) keyword, no backslash; the query is tested before being saved;
 - **table allowlist**: only the budget tables are readable
-  (`bank_transaction`, `bank_transaction_category`, `bank_transaction_category_keyword`,
+  (`bank_transaction`, `bank_transaction_category`, `bank_transaction_category_keyword`, `category_rule`, `category_rule_condition`,
   `budget`, `bank_account`, `bank_backend`), without a database name. The other tables of the schema
   (`users`, `user_mfa` and its TOTP secrets, backup codes, tokens, devices, OAuth,
   settings…) and the system schemas are rejected, even when referenced in a subquery, a

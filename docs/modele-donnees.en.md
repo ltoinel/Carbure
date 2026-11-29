@@ -31,6 +31,8 @@ erDiagram
     bank_transaction_category ||--o{ bank_transaction : "categorizes"
     bank_transaction_category ||--o{ bank_transaction_category : "parent"
     bank_transaction_category ||--o{ bank_transaction_category_keyword : "keywords"
+    bank_transaction_category ||--o{ category_rule : "rules"
+    category_rule ||--o{ category_rule_condition : "conditions"
     bank_transaction_category ||--o{ budget : "budgeted"
     bank_backend ||--o{ bank_account : "connection"
     users ||--o{ bank_transaction_deleted : "deleted"
@@ -157,6 +159,21 @@ erDiagram
         varchar icon
         varchar color
     }
+    category_rule {
+        int id PK
+        int position "order in which they are tried"
+        tinyint category FK
+        tinyint notify
+        enum match_mode "all, any"
+        tinyint enabled
+    }
+    category_rule_condition {
+        int id PK
+        int rule FK
+        enum field "label, amount, direction"
+        enum operator
+        varchar value
+    }
     bank_transaction_category_keyword {
         int id PK
         varchar keyword UK "unique with amount"
@@ -220,7 +237,9 @@ hexadecimal), or `bank_name` `manual` (manual account, older entries). `category
 | `transaction_tag` | Tags of the transactions (`transaction_id`, `tag_id`); deleted with the transaction or the tag. |
 | `bank_transaction_deleted` | Transactions deleted by a user (`uuid`, `account_number`, `deleted_at`, `user_id` set to `NULL` if the user is deleted): sync and statement import ignore these UUIDs on that account, so a deleted transaction does not come back. An empty `account_number` (deleted before the migration `2026-11-25_transaction_account`, or a transaction without account): ignored on every account. |
 | `bank_transaction_category` | Hierarchical categories (`parent_category`, `0` = root). Category `0` "Uncategorized" (`HORS-BUDGET`) is created by the installation and protected. |
-| `bank_transaction_category_keyword` | Rules: keywords (in uppercase) searched for in labels to categorize automatically; `notify` = each new matching transaction is reported to the household. |
+| `category_rule` | Categorization rules, tried by `position` then `id`: the first one that matches gives its `category`. `match_mode` = `all` (every condition) or `any` (at least one); `enabled` = `0`: kept but never applied; `notify` = each new matching transaction is reported to the household. Deleted with their category. |
+| `category_rule_condition` | Conditions of a rule (deleted with it): `field` `label` (`contains`, `starts_with`, `ends_with`, `equals`, `not_contains`; `value` in uppercase), `amount` (`=`, `<>`, `<`, `<=`, `>`, `>=` on the absolute value; `value` `10.50`) or `direction` (`=`; `value` `debit` or `credit`). |
+| `bank_transaction_category_keyword` | Copy of the simple rules ("label contains" `keyword`, "amount =" `amount`), with the same `id`, rewritten by the server after each change of the rules: for versions older than 1.14.0 and the insights. Before the migration `2026-11-29_category_rule`, it was the table of the rules. |
 | `budget` | Budget of a category for a month (unique per category and date), as `DECIMAL(10,2)`, with an optional note (`note`, 200 characters). |
 | `budget_insight` | Insights: SQL query returning an `amount` column, with the `{month}` and `{year}` placeholders replaced by integers; `icon` (Material icon, optional) and `color` (13 colors); `enabled` = card shown (`0`: hidden, offered by the **+** button, not computed); `position` = place of the card (sorted by `position` then `id`). |
 | `settings` | Settings changed from the portal (`mcp_enabled`). |

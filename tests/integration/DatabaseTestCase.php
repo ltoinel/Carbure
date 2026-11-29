@@ -5,6 +5,7 @@ use Carbure\Lib\Db;
 use Carbure\Lib\Jwt;
 use Carbure\Lib\Webservice;
 use Carbure\Resources\Changes;
+use Carbure\Resources\Rule;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -115,6 +116,31 @@ abstract class DatabaseTestCase extends TestCase
     }
 
     /**
+     * Rewrite the rules with conditions from bank_transaction_category_keyword, after a
+     * test wrote the keyword rules directly (as the migration 2026-11-29_category_rule).
+     */
+    protected function keywordsChanged()
+    {
+        Rule::fromKeywordTable(Db::getConnection());
+    }
+
+    /**
+     * Run a test without the tables of the migration 2026-11-29_category_rule (renamed meanwhile).
+     */
+    protected function withoutRuleTables(callable $test)
+    {
+        Db::query("RENAME TABLE category_rule_condition TO pending_rule_condition, category_rule TO pending_rule");
+        $ready = new ReflectionProperty(Rule::class, 'ready');
+        $ready->setValue(null, null);
+        try {
+            $test();
+        } finally {
+            Db::query("RENAME TABLE pending_rule_condition TO category_rule_condition, pending_rule TO category_rule");
+            $ready->setValue(null, null);
+        }
+    }
+
+    /**
      * Empty all the tables and insert the reference data set.
      */
     private function resetData()
@@ -122,7 +148,7 @@ abstract class DatabaseTestCase extends TestCase
         Db::query("SET FOREIGN_KEY_CHECKS=0");
         foreach (['bank_account', 'bank_backend', 'bank_transaction', 'bank_transaction_deleted', 'bank_transaction_category', 'bank_transaction_category_keyword',
                   'budget', 'budget_alert', 'budget_alert_threshold', 'budget_insight', 'devices', 'api_tokens', 'oauth_codes', 'oauth_clients', 'settings', 'user_notification', 'users',
-                  'user_mfa', 'mfa_recovery_code', 'mfa_trusted_browser', 'user_browser', 'data_change', 'tag', 'transaction_tag', 'insight_alert'] as $table) {
+                  'user_mfa', 'mfa_recovery_code', 'mfa_trusted_browser', 'user_browser', 'data_change', 'tag', 'transaction_tag', 'insight_alert', 'category_rule', 'category_rule_condition'] as $table) {
             Db::query("TRUNCATE TABLE `$table`");
         }
         Db::query("SET SESSION sql_mode = CONCAT(@@sql_mode, ',NO_AUTO_VALUE_ON_ZERO')");
@@ -143,6 +169,7 @@ abstract class DatabaseTestCase extends TestCase
 
         Db::query("INSERT INTO bank_transaction_category_keyword (keyword, category) VALUES
             ('SUPERMARCHE', 2), ('EDF', 3), ('SALAIRE', 4)");
+        $this->keywordsChanged();
 
         Db::query("INSERT INTO bank_account (bank_name, account_number, user_id) VALUES
             ('bnp', '111', 1), ('bnp', '111', 2), ('bank', 'fail', 1)");

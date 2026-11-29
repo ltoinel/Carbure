@@ -67,7 +67,7 @@ test('an administrator purges the transactions, their tags purged with them', as
 test('purging the categories also purges the rules, the budgets and the transactions', async ({ adminPage: page, api }) => {
     await openPurge(page);
     await page.locator('input[data-dataset="categories"]').check();
-    for (const name of ['rules', 'budgets', 'transactions', 'transaction_tags']) {
+    for (const name of ['rules', 'category_rules', 'rule_conditions', 'budgets', 'transactions', 'transaction_tags']) {
         await expect(page.locator(`input[data-dataset="${name}"]`)).toBeChecked();
     }
     await expect(page.locator('input[data-dataset="insights"]')).not.toBeChecked();

@@ -385,7 +385,9 @@ Every user of the household creates and uses the tags.
 ## Rules (administrators) { #regles-administrateurs }
 
 Automatic categorization: a transaction whose label contains the keyword gets
-the chosen category.
+the chosen category. The tab shows the simple rules (keyword, optional amount); the
+[rules with conditions](fonctionnalites.md#regles-de-categorisation) created through the
+API apply too but are not listed there yet (their editor comes in a next version).
 
 - **+**: adds a rule (keyword + category or sub-category) in a modal. The
   category picker shows the icon, the color and the parent of each category,

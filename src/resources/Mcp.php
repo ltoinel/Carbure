@@ -25,6 +25,7 @@ use Carbure\Lib\Db;
 use Carbure\Lib\Jwt;
 use Carbure\Lib\Logger;
 use Carbure\Lib\Month;
+use Carbure\Lib\RuleConditions;
 use Carbure\Lib\Setting;
 use Carbure\Lib\Webservice;
 use Error;
@@ -472,7 +473,10 @@ final class Mcp {
             [
                 'name' => 'list_rules',
                 'title' => 'Categorization rules',
-                'description' => 'Automatic categorization rules: a transaction whose label contains the keyword (and whose absolute amount equals the amount of the rule, when it has one) gets the category.',
+                'description' => 'Automatic categorization rules, in the order they are tried (the first matching rule gives its category): '
+                    . 'conditions on the label (contains, starts_with, ends_with, equals, not_contains), the absolute amount (=, <>, <, <=, >, >=) '
+                    . 'and the direction (debit, credit), all of them (match all) or at least one (match any). keyword and amount: those of a simple rule '
+                    . '(label contains the keyword, and absolute amount equal to the amount when not null), null otherwise.',
                 'inputSchema' => ['type' => 'object', 'properties' => new stdClass()],
                 'annotations' => $readOnly,
             ],
@@ -576,9 +580,7 @@ final class Mcp {
                 return Budget::getTrends($int('months', 12), $int('offset', 0));
 
             case 'list_rules':
-                return array_map(fn($rule) => ['keyword' => $rule['keyword'], 'category' => $rule['category_name'] ?? $rule['category'] ?? null,
-                    'amount' => $rule['amount'] ?? null],
-                    Category::getKeywords());
+                return array_map(fn(array $rule): array => self::rule($rule), Rule::all());
         }
         return self::runInsightTool($name, $arguments);
     }
@@ -647,7 +649,9 @@ final class Mcp {
                     // The column exists once the migration 2026-11-19_transaction_comment is applied
                     . (Transaction::commentReady() ? ', comment (free text written by the household, NULL if none)' : ''),
                 'bank_transaction_category' => 'id, name, parent_category (0 = main category), type: DEBIT (expense), CREDIT (income) or HORS-BUDGET (off-budget: savings, internal transfers)',
-                'bank_transaction_category_keyword' => 'keyword, category, notify: categorization rules (a label containing the keyword gets the category)',
+                'bank_transaction_category_keyword' => 'keyword, category, notify, amount: copy of the simple categorization rules (a label containing the keyword, and of this absolute amount when it is not NULL, gets the category)',
+                'category_rule' => 'id, position, category, notify, match_mode (all: every condition, any: at least one), enabled: categorization rules, tried by position then id, the first matching one gives its category',
+                'category_rule_condition' => "rule (category_rule.id), field (label, amount, direction), operator (label: contains, starts_with, ends_with, equals, not_contains; amount, compared in absolute value: =, <>, <, <=, >, >=; direction: =), value (label text in upper case, amount such as 10.50, or debit / credit)",
                 'budget' => 'category, amount (planned, positive), date (first day of the month)',
                 'bank_account' => 'bank_name, account_number, label (name given to the account)',
                 'bank_backend' => 'name (woob backend), label: bank connections',
@@ -789,6 +793,20 @@ final class Mcp {
             'parent' => (int)$c['parent_category'] !== 0 && (int)$c['parent_category'] !== (int)$c['id'] ? ($names[$c['parent_category']] ?? null) : null,
             'type' => $c['type'],
         ], $categories);
+    }
+
+    /**
+     * A categorization rule for list_rules: keyword and amount of a simple rule (as before
+     * the rules with conditions), its category name, mode, conditions and state.
+     *
+     * @param array<string, mixed> $rule The rule (see Rule::get())
+     * @return array<string, mixed> keyword, amount, category, match, conditions, enabled
+     */
+    private static function rule(array $rule): array
+    {
+        $simple = RuleConditions::simple($rule);
+        return ['keyword' => $simple[0] ?? null, 'amount' => $simple[1] ?? null, 'category' => $rule['category_name'],
+            'match' => $rule['match'], 'conditions' => $rule['conditions'], 'enabled' => (int)$rule['enabled'] === 1];
     }
 
     /**

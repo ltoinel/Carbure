@@ -28,6 +28,7 @@
  */
 
 use Carbure\Lib\Config;
+use Carbure\Resources\Rule;
 
 /** Users of the data set: username => [password, is_admin, firstname, lastname] */
 const E2E_USERS = [
@@ -134,6 +135,8 @@ function carbure_e2e_seed($demo = false)
     if ($demo) {
         carbure_demo_data($exec);
     }
+    // The rules with conditions, from the keyword rules above (as the migration 2026-11-29_category_rule)
+    Rule::fromKeywordTable($conn);
 
     $conn->close();
 }

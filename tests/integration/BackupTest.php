@@ -33,7 +33,7 @@ class BackupTest extends DatabaseTestCase
     public function testDatasetsWithTheirCounts()
     {
         $counts = array_column(Backup::get(), 'count', 'name');
-        $this->assertSame(['categories' => 5, 'rules' => 3, 'budgets' => 2, 'insights' => 1, 'insight_alerts' => 0, 'transactions' => 5,
+        $this->assertSame(['categories' => 5, 'rules' => 3, 'category_rules' => 3, 'rule_conditions' => 3, 'budgets' => 2, 'insights' => 1, 'insight_alerts' => 0, 'transactions' => 5,
             'deleted_transactions' => 0, 'tags' => 0, 'transaction_tags' => 0], $counts);
     }
 
@@ -81,7 +81,7 @@ class BackupTest extends DatabaseTestCase
         Db::query("INSERT INTO bank_transaction_deleted (uuid) VALUES ('gone')");
 
         $result = Backup::import($before);
-        $this->assertSame(['categories' => 5, 'rules' => 3, 'budgets' => 2, 'insights' => 1, 'insight_alerts' => 2, 'transactions' => 5,
+        $this->assertSame(['categories' => 5, 'rules' => 3, 'category_rules' => 3, 'rule_conditions' => 3, 'budgets' => 2, 'insights' => 1, 'insight_alerts' => 2, 'transactions' => 5,
             'deleted_transactions' => 2, 'tags' => 1, 'transaction_tags' => 2], $result['imported']);
         $this->assertSame([['id' => 7, 'name' => 'voyage', 'color' => 'green', 'start_date' => '2026-07-01', 'end_date' => null,
             'created' => '2026-06-30 10:00:00']], $before['tags']);
@@ -112,6 +112,7 @@ class BackupTest extends DatabaseTestCase
     public function testRulesKeepTheirAmount()
     {
         Db::query("INSERT INTO bank_transaction_category_keyword (keyword, category, amount) VALUES ('PAYPAL', 1, 10.00), ('PAYPAL', 3, NULL)");
+        $this->keywordsChanged();
         $rules = $this->export('rules')['datasets']['rules'];
         $this->assertSame([null, null, null, 10.0, null], array_column($rules, 'amount'));
 

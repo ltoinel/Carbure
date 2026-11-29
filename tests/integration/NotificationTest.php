@@ -268,6 +268,7 @@ class NotificationTest extends DatabaseTestCase
         FakePushRelay::start();
         FakeSmtpServer::start();
         Db::query("UPDATE bank_transaction_category_keyword SET notify = 1 WHERE keyword = 'EDF'");
+        $this->keywordsChanged();
         Bank::alertRuleMatches([['label' => 'PRLV SEPA EDF', 'amount' => -50.0]]);
         Bank::notifyBankUsers('111@bnp', true);
         $this->assertCount(2, FakePushRelay::requests());
@@ -326,6 +327,7 @@ class NotificationTest extends DatabaseTestCase
     {
         Db::query("UPDATE users SET alert_threshold = 10");
         Db::query("UPDATE bank_transaction_category_keyword SET notify = 1 WHERE keyword = 'EDF'");
+        $this->keywordsChanged();
         foreach (['rule', 'expense'] as $kind) {
             $this->setPreferences(self::ADMIN, $kind, false, true);
             $this->setPreferences(self::USER, $kind, false, true);

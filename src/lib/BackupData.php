@@ -66,6 +66,20 @@ final class BackupData {
                 // Added with the migration 2026-11-05_rule_amount: any amount in an older backup
                 'amount' => '?decimal'],
         ],
+        // Added with the migration 2026-11-29_category_rule: the rules with conditions. An older
+        // backup only has the keyword rules (rules): they become rules with conditions
+        'category_rules' => [
+            'table' => 'category_rule',
+            'key' => 'id',
+            'columns' => ['id' => 'int:4294967295', 'position' => 'int:4294967295', 'category' => 'int:255', 'notify' => 'bool',
+                'match_mode' => 'enum:all|any', 'enabled' => 'bool:1', 'created_at' => 'datetime', 'updated_at' => 'datetime'],
+        ],
+        'rule_conditions' => [
+            'table' => 'category_rule_condition',
+            'key' => 'id',
+            'columns' => ['id' => 'int:4294967295', 'rule' => 'int:4294967295', 'field' => 'enum:label|amount|direction',
+                'operator' => 'enum:contains|starts_with|ends_with|equals|not_contains|=|<>|<|<=|>|>=', 'value' => 'name:60'],
+        ],
         'budgets' => [
             'table' => 'budget',
             'key' => 'id',

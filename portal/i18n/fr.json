@@ -1052,7 +1052,9 @@
     "backupExportHelp": "Cochez les données à sauvegarder : un fichier ZIP est téléchargé, avec un fichier JSON par type de données. Les utilisateurs, mots de passe, jetons, appareils, réglages et connexions bancaires n'y figurent jamais.",
     "backupDatasets": "Données à exporter",
     "backupDatasetCategories": "Catégories",
-    "backupDatasetRules": "Règles de catégorisation",
+    "backupDatasetRules": "Règles par mot-clé (anciennes versions)",
+    "backupDatasetCategoryRules": "Règles de catégorisation (à conditions)",
+    "backupDatasetRuleConditions": "Conditions des règles",
     "backupDatasetBudgets": "Budgets",
     "backupDatasetInsights": "Insights",
     "backupDatasetInsightAlerts": "Alertes des insights",
@@ -1285,6 +1287,14 @@
         "insight_alert_disabled": "Seul un insight affiché peut avoir une alerte.",
         "search_amount_invalid": "Montant invalide : un nombre positif, le minimum ne dépassant pas le maximum",
         "search_date_invalid": "Date invalide",
-        "search_period_invalid": "La date de début ne peut pas suivre la date de fin"
+        "search_period_invalid": "La date de début ne peut pas suivre la date de fin",
+        "rule_conditions_empty": "Une règle doit avoir au moins une condition",
+        "rule_conditions_limit": "Une règle a au plus {max} conditions",
+        "rule_condition_field_invalid": "Champ d'une condition invalide : {field}",
+        "rule_condition_operator_invalid": "Opérateur invalide pour une condition sur le champ {field} : {operator}",
+        "rule_direction_invalid": "Le sens doit être débit ou crédit",
+        "rule_match_invalid": "Une règle demande toutes ses conditions ou au moins une",
+        "rule_order_invalid": "L'ordre doit citer chaque règle une fois",
+        "rule_migration": "Les règles à conditions nécessitent les migrations de base de données en attente"
     }
 }

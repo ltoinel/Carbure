@@ -321,6 +321,11 @@ class CategoryTest extends DatabaseTestCase
 
     public function testBeforeTheMigrationTheRulesHaveNoAmount()
     {
+        $this->withoutRuleTables(fn() => $this->rulesWithoutAmount());
+    }
+
+    private function rulesWithoutAmount()
+    {
         Db::query("ALTER TABLE bank_transaction_category_keyword DROP INDEX keyword, DROP COLUMN amount_key, DROP COLUMN amount, ADD UNIQUE KEY keyword (keyword)");
         $ready = new ReflectionProperty(Category::class, 'amountReady');
         $ready->setValue(null, null);

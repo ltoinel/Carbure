@@ -129,9 +129,11 @@ sequenceDiagram
 - Les virements reçus (type 1, le salaire) datés à partir du jour `next_month_day` (25 par
   défaut, 0 : jamais) sont rattachés au 1er du mois suivant (`date`) ; `rdate` garde la date
   réelle, et donc l'UUID.
-- La **catégorisation** recherche les mots-clés de `bank_transaction_category_keyword`
-  dans le libellé des transactions sans catégorie du dernier mois (ou de tout
-  l'historique avec `POST /category/keyword/apply`).
+- La **catégorisation** essaie les règles de `category_rule` (et leurs conditions,
+  `category_rule_condition`) dans leur ordre sur les transactions sans catégorie du dernier
+  mois (ou de tout l'historique avec `POST /rule/apply`) : la première qui correspond
+  l'emporte. Un seul moteur en PHP, `Carbure\Lib\RuleMatcher`, sert partout
+  (synchronisation, import, resynchronisation, notifications, application, comptage).
 - Chaque notification passe par `Notification::notify()`, qui l'envoie sur les canaux
   choisis par le destinataire pour ce type (`sync`, `rule`, `expense`, `budget`) : push
   (`Apns`) et/ou email (`Mailer`, si un serveur SMTP est configuré). L'échec d'un canal

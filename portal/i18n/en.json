@@ -1052,7 +1052,9 @@
     "backupExportHelp": "Tick the data to save: a ZIP file is downloaded, with one JSON file per kind of data. Users, passwords, tokens, devices, settings and bank connections are never included.",
     "backupDatasets": "Data to export",
     "backupDatasetCategories": "Categories",
-    "backupDatasetRules": "Categorization rules",
+    "backupDatasetRules": "Keyword rules (older versions)",
+    "backupDatasetCategoryRules": "Categorization rules (with conditions)",
+    "backupDatasetRuleConditions": "Conditions of the rules",
     "backupDatasetBudgets": "Budgets",
     "backupDatasetInsights": "Insights",
     "backupDatasetInsightAlerts": "Insight alerts",
@@ -1285,6 +1287,14 @@
         "insight_alert_disabled": "Only a shown insight can have an alert.",
         "search_amount_invalid": "Invalid amount: a positive number, the minimum not above the maximum",
         "search_date_invalid": "Invalid date",
-        "search_period_invalid": "The start date cannot be after the end date"
+        "search_period_invalid": "The start date cannot be after the end date",
+        "rule_conditions_empty": "A rule needs at least one condition",
+        "rule_conditions_limit": "A rule has {max} conditions at most",
+        "rule_condition_field_invalid": "Invalid field of a condition: {field}",
+        "rule_condition_operator_invalid": "Invalid operator for a condition on the {field}: {operator}",
+        "rule_direction_invalid": "The direction must be debit or credit",
+        "rule_match_invalid": "A rule matches all its conditions or any of them",
+        "rule_order_invalid": "The order must list every rule once",
+        "rule_migration": "The rules with conditions need the pending database migrations"
     }
 }

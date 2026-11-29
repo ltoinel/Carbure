@@ -1052,7 +1052,9 @@
     "backupExportHelp": "Assinale os dados a guardar: é transferido um ficheiro ZIP, com um ficheiro JSON por tipo de dados. Utilizadores, palavras-passe, tokens, dispositivos, definições e ligações bancárias nunca são incluídos.",
     "backupDatasets": "Dados a exportar",
     "backupDatasetCategories": "Categorias",
-    "backupDatasetRules": "Regras de categorização",
+    "backupDatasetRules": "Regras por palavra-chave (versões anteriores)",
+    "backupDatasetCategoryRules": "Regras de categorização (com condições)",
+    "backupDatasetRuleConditions": "Condições das regras",
     "backupDatasetBudgets": "Orçamentos",
     "backupDatasetInsights": "Indicadores",
     "backupDatasetInsightAlerts": "Alertas dos insights",
@@ -1285,6 +1287,14 @@
         "insight_alert_disabled": "Só um insight mostrado pode ter um alerta.",
         "search_amount_invalid": "Montante inválido: um número positivo, o mínimo não superior ao máximo",
         "search_date_invalid": "Data inválida",
-        "search_period_invalid": "A data de início não pode ser posterior à data de fim"
+        "search_period_invalid": "A data de início não pode ser posterior à data de fim",
+        "rule_conditions_empty": "Uma regra precisa de pelo menos uma condição",
+        "rule_conditions_limit": "Uma regra tem no máximo {max} condições",
+        "rule_condition_field_invalid": "Campo de uma condição inválido: {field}",
+        "rule_condition_operator_invalid": "Operador inválido para uma condição sobre {field}: {operator}",
+        "rule_direction_invalid": "O sentido deve ser débito ou crédito",
+        "rule_match_invalid": "Uma regra exige todas as suas condições ou pelo menos uma",
+        "rule_order_invalid": "A ordem deve incluir cada regra uma única vez",
+        "rule_migration": "As regras com condições precisam das migrações de base de dados pendentes"
     }
 }

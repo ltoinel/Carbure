@@ -792,7 +792,7 @@ final class Transaction {
     private static function categorizeImported(array $created): int
     {
         $categorized = 0;
-        $keywords = Category::loadKeywords();
+        $keywords = Rule::matcher();
         foreach ($created as $transaction) {
             $category = Category::find($transaction['label'], $keywords, $transaction['amount']);
             if ($category !== null) {
@@ -1150,7 +1150,7 @@ final class Transaction {
         $updated = 0;
 
         // The rules are loaded once for all the transactions
-        $keywords = Category::loadKeywords();
+        $keywords = Rule::matcher();
 
         // For each transaction found without category
         while ($row = $result->fetch_assoc()) {

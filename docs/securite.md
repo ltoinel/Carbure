@@ -304,7 +304,7 @@ administrateur peut les gérer, et chaque requête est encadrée :
   d'administration, de fichier (`INTO OUTFILE`, `LOAD_FILE`) ou de temporisation (`SLEEP`,
   `BENCHMARK`), sans barre oblique inverse ; la requête est testée avant d'être enregistrée ;
 - **liste blanche de tables** : seules les tables du budget sont lisibles
-  (`bank_transaction`, `bank_transaction_category`, `bank_transaction_category_keyword`,
+  (`bank_transaction`, `bank_transaction_category`, `bank_transaction_category_keyword`, `category_rule`, `category_rule_condition`,
   `budget`, `bank_account`, `bank_backend`), sans nom de base. Les autres tables du schéma
   (`users`, `user_mfa` et ses secrets TOTP, codes de secours, jetons, appareils, OAuth,
   paramètres…) et les schémas système sont refusés, même cités dans une sous-requête, une

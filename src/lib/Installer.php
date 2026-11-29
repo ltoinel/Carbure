@@ -14,6 +14,7 @@
 
 namespace Carbure\Lib;
 
+use Carbure\Resources\Rule;
 use InvalidArgumentException;
 use RuntimeException;
 use Throwable;
@@ -147,6 +148,8 @@ final class Installer {
                 $stmt->bind_param('si', $keyword, $category);
                 $stmt->execute();
             }
+            // The rules with conditions, from the keyword rules (sql/carbure.sql has both)
+            Rule::fromKeywordTable($db);
             $added = $insights ? $starter['insights'] : [];
             // The main insights only are shown at first, the others are offered by the + button
             $stmt = Db::prepareOn($db, "INSERT INTO budget_insight (name, color, icon, `sql`, enabled) VALUES (?, ?, ?, ?, ?)");

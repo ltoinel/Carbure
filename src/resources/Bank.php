@@ -18,6 +18,7 @@ use Carbure\Lib\Db;
 use Carbure\Lib\Jwt;
 use Carbure\Lib\Logger;
 use Carbure\Lib\Messages;
+use Carbure\Lib\RuleMatcher;
 use Carbure\Lib\Webservice;
 use Carbure\Lib\Woob;
 use Carbure\Lib\WoobRepository;
@@ -1255,9 +1256,9 @@ final class Bank {
         if (empty($transactions)) {
             return 0;
         }
-        // A rule with an amount only matches the transactions of this amount
-        $rules = array_values(array_filter(Category::loadKeywords(), fn(array $rule): bool => (int)$rule['notify'] === 1));
-        if (!$rules) {
+        // The rules marked "notify", in their order (a rule with an amount only matches the transactions of this amount)
+        $rules = new RuleMatcher(array_values(array_filter(Rule::all(), fn(array $rule): bool => (int)$rule['notify'] === 1)));
+        if (!$rules->rules()) {
             return 0;
         }
 
@@ -1265,14 +1266,10 @@ final class Bank {
         $users = Db::select("SELECT id, language FROM users", "")->fetch_all(MYSQLI_ASSOC);
         $sent = 0;
         foreach ($transactions as $transaction) {
-            $label = strtoupper((string)$transaction['label']);
-            foreach ($rules as $rule) {
-                if (!Category::matches($rule, $label, $transaction['amount'] ?? null)) {
-                    continue;
-                }
-                $sent += self::notifyRuleMatch($users, $transaction, $rule['keyword']);
-                // One notification per transaction, even if several rules match
-                break;
+            // One notification per transaction, even if several rules match
+            $rule = $rules->first((string)$transaction['label'], $transaction['amount'] ?? null);
+            if ($rule !== null) {
+                $sent += self::notifyRuleMatch($users, $transaction, Rule::title($rule));
             }
         }
         if ($sent > 0) {

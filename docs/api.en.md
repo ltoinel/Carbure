@@ -99,7 +99,7 @@ is enough (see below).
 |---|---|
 | `transactions` | synchronization (new or modified transaction, category found), `POST /transaction/import`, `POST /transaction`, `PUT /transaction`, `PUT /transaction/category`, `PUT /transaction/categories`, `PUT /transaction/comment`, `PUT /transaction/date`, `PUT /transaction/pointed`, `PUT /transaction/split`, `PUT /transaction/tags`, `DELETE /tag`, `DELETE /transaction`, rules applied to the history, `DELETE /category` |
 | `accounts` | synchronization (account in error, repaired or another error), `POST`/`PUT`/`DELETE /bank`, `/bank/backend` |
-| `categories` | `POST`/`PUT`/`DELETE /category`, `/category/keyword`, `PUT /category/keyword/settings` |
+| `categories` | `POST`/`PUT`/`DELETE /category`, `/category/keyword`, `PUT /category/keyword/settings`, `POST`/`PUT`/`DELETE /rule`, `PUT /rule/order` |
 | `budgets` | `POST /budget`, `POST /budget/copy`, `DELETE /category` |
 | `insights` | `POST`/`PUT`/`DELETE /insight`, `PUT /insight/enabled`, `PUT /insight/order` |
 | `settings` | `PUT /system/config`, `PUT /budget/trends/charts` |
@@ -1157,7 +1157,8 @@ Management of insights, with their SQL query (`GET` also returns `enabled`):
 The query must be a single `SELECT` returning an `amount` column, with no `;`,
 comment or `\`, no write, administration, file or
 delay keyword, and it only reads the budget tables (`bank_transaction`,
-`bank_transaction_category`, `bank_transaction_category_keyword`, `budget`,
+`bank_transaction_category`, `bank_transaction_category_keyword`, `category_rule`,
+`category_rule_condition`, `budget`,
 `bank_account`, `bank_backend`, without a database name). It is tested on the current month before
 being saved (`400` with the cause otherwise) and run in a read-only
 transaction, in 5 seconds at most (beyond that: `400` when saving, `0` in the lists). `POST` and `PUT` return the insight with
@@ -1187,14 +1188,18 @@ transactions move to category 0 and the category's budgets and rules are deleted
 ### `GET /category/keyword` { #get-categorykeyword }
 
 Automatic categorization rules: `id`, `keyword`, `category`, `category_name`,
-`notify`, `amount` (amount in absolute value, `null`: any amount).
+`notify`, `amount` (amount in absolute value, `null`: any amount). Only the simple rules
+("label contains", at most "amount =", enabled) are listed: the others are read with
+[`GET /rule`](#get-rule).
 
 ### `POST /category/keyword` — administrator { #post-categorykeyword-administrateur }
 
 `keyword` (1 to 60 characters, saved in uppercase), `category`: adds a rule.
 `amount` (optional, `"10"`, `"10,50"`, `-10`…): the rule only matches the transactions of
 this amount in absolute value, to the cent (an expense of -10.00 as well as an income of
-10.00), and wins over the rules without amount; empty or missing: any amount.
+10.00), and wins over the rules without amount (it is placed after the other rules with
+an amount, before the first one without; without amount, after every rule); empty or
+missing: any amount.
 The response contains `amount` (`"10.00"` or `null`).
 Errors: 400 empty keyword or invalid amount (`rule_amount_invalid`), 404 unknown category,
 409 keyword already existing without amount (`keyword_exists`) or with this amount
@@ -1216,12 +1221,13 @@ that contains the keyword then sends a notification to every user of the househo
 ### `GET /category/keyword/count?id=` — administrator { #get-categorykeywordcountid-administrateur }
 
 Number of transactions matched by the rule (`matching`: label containing the keyword, of its
-amount if it has one, otherwise without those of a rule with an amount), including those
-already in the rule's category (`categorized`).
+amount if it has one, without those of a rule with an amount placed before it), including
+those already in the rule's category (`categorized`). Creating or updating a keyword rule
+applies it to these same transactions, as before the rules with conditions.
 
 ### `DELETE /category/keyword` — administrator { #delete-categorykeyword-administrateur }
 
-`id`: deletes a rule (404 if unknown).
+`id`: deletes a rule (404 if unknown), with conditions or not.
 
 ### `POST /category/keyword/apply` — administrator { #post-categorykeywordapply-administrateur }
 
@@ -1245,6 +1251,72 @@ transactions of the history alone (off by default).
 When on, resynchronizing and creating or updating a rule only categorize the transactions
 without a category or categorized by a rule; the categories of unknown origin are then
 kept too.
+
+### Rules with conditions (`/rule`) { #regles-a-conditions-rule }
+
+Since the migration `2026-11-29_category_rule`, a rule has one or more **conditions** and
+a `match` mode: `all` (every condition) or `any` (at least one). The rules are tried in
+the order of their `position`: **the first one that matches gives its category**. The
+keyword rules above are simple rules (one "label contains" condition, at most one
+"amount =" condition): they can still be read and changed through `/category/keyword`
+(older apps, MCP), with the same `id`. A condition is `{"field", "operator", "value"}`:
+
+| `field` | `operator` | `value` |
+|---|---|---|
+| `label` | `contains`, `starts_with`, `ends_with`, `equals`, `not_contains` | Text of 1 to 60 characters, saved in uppercase; accents matter, as for the keywords |
+| `amount` | `=`, `<>`, `<`, `<=`, `>`, `>=` | Amount compared in **absolute value** to the cent (`"50"`, `"10,50"`) |
+| `direction` | `=` | `debit` (negative amount) or `credit` (positive amount); a zero amount is neither |
+
+No regular expressions; at most 10 conditions per rule. Before the migration, the read
+routes return the keyword rules in this form and the write routes answer `409`
+(`rule_migration`).
+
+#### `GET /rule` { #get-rule }
+
+The rules in their order: `id`, `position`, `category`, `category_name`, `notify`,
+`match`, `enabled`, `conditions`, `created_at`, `updated_at`.
+
+#### `POST /rule`, `PUT /rule`, `DELETE /rule?id=` — administrator { #post-rule-put-rule-delete-ruleid-administrateur }
+
+`category`, `conditions` and, optional, `match` (`all` by default), `notify`, `enabled`
+(`false`: the rule is kept but never applied): adds a rule, placed after the others. `PUT`
+also takes `id` and keeps the place of the rule; a missing `match`, `notify` or `enabled`
+is left unchanged. The rule is applied at once to the history where it is the first one
+to match (`applied`: recategorized transactions), with the same limits as
+`POST /category/keyword/apply`. Errors: `400` (`rule_conditions_empty`,
+`rule_conditions_limit`, `rule_condition_field_invalid`, `rule_condition_operator_invalid`,
+`keyword_length`, `rule_amount_invalid`, `rule_direction_invalid`, `rule_match_invalid`),
+`404` (`category_not_found`, `rule_not_found`).
+
+```bash
+curl -X POST https://example.com/api/rule -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"category":9,"conditions":[{"field":"label","operator":"contains","value":"amazon"},
+       {"field":"amount","operator":">","value":"50"},{"field":"direction","operator":"=","value":"debit"}]}'
+```
+
+#### `PUT /rule/order` — administrator { #put-ruleorder-administrateur }
+
+`ids`: every rule id in the new order (`400` `rule_order_invalid` if one is missing,
+unknown or repeated). Returns the rules. Nothing is applied again: `POST /rule/apply`
+does it.
+
+#### `POST /rule/count` — administrator { #post-rulecount-administrateur }
+
+Preview of a rule not saved: `conditions`, `match`, `category` (optional). Returns
+`matching` (transactions matched by these conditions, whatever the other rules),
+`categorized` (already in `category`) and `samples` (the 5 most recent: `id`, `date`,
+`label`, `amount`, `category`).
+
+#### `GET /rule/count?id=` — administrator { #get-rulecountid-administrateur }
+
+For a saved rule: `matching`, the transactions it is the first rule to match (none when
+disabled), and `categorized`, those already in its category.
+
+#### `POST /rule/apply` — administrator { #post-ruleapply-administrateur }
+
+Like `POST /category/keyword/apply`: every rule on the whole history, the first one that
+matches wins. Returns `{ "updated": … }`.
 
 ## Devices { #appareils }
 
@@ -1357,12 +1429,19 @@ They all answer `403` (`access_denied`) when the MCP server is disabled.
 ## Backup { #sauvegarde }
 
 The portal builds the ZIP of an export and reads the ZIP of an import: the API only exchanges
-JSON. Datasets (in dependency order): `categories`, `rules`, `budgets`,
+JSON. Datasets (in dependency order): `categories`, `rules`, `category_rules`,
+`rule_conditions`, `budgets`,
 `insights`, `insight_alerts`, `transactions`, `deleted_transactions`, `tags`,
 `transaction_tags`. The owner of a transaction (`user`), the author of a deletion and the
 user of an insight alert (`user_id`) are written as their username. `insight_alerts`
 (`user_id`, `insight_id`, `direction`, `threshold`, `notified_month`) is only offered once
-the migration `2026-11-03_insight_alert` is applied; before, it is ignored by the import. Never exported: users, passwords, tokens, OAuth, devices,
+the migration `2026-11-03_insight_alert` is applied; before, it is ignored by the import.
+`category_rules` (`id`, `position`, `category`, `notify`, `match_mode`, `enabled`,
+`created_at`, `updated_at`) and `rule_conditions` (`id`, `rule`, `field`, `operator`,
+`value`, checked as when saved) are the rules with conditions (migration
+`2026-11-29_category_rule`); `rules` stays the copy of the simple rules. Once imported, the
+rules with conditions rewrite `rules`; an older backup that only has `rules` becomes rules
+with conditions. These three datasets are purged together. Never exported: users, passwords, tokens, OAuth, devices,
 settings, bank connections and accounts, budget alerts already sent.
 
 ### `GET /backup` — administrator { #get-backup-administrateur }

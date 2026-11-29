@@ -164,6 +164,39 @@ CREATE TABLE `bank_transaction_category_keyword` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- --------------------------------------------------------
+-- Tables `category_rule` and `category_rule_condition`: categorization rules with
+-- conditions on the label, the absolute amount and the direction, tried in the order of
+-- their position (the first matching rule wins). `bank_transaction_category_keyword`
+-- holds a copy of the simple rules (label contains [+ amount =]), rewritten by the server
+-- after each change, for older versions and the insights.
+
+CREATE TABLE `category_rule` (
+  `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
+  `position` int(10) unsigned NOT NULL DEFAULT 0 COMMENT 'Order in which the rules are tried (then id): the first matching rule wins',
+  `category` tinyint(3) unsigned NOT NULL COMMENT 'Category given to the transactions matched',
+  `notify` tinyint(1) NOT NULL DEFAULT 0 COMMENT 'Push to the household when a new transaction matches',
+  `match_mode` enum('all','any') NOT NULL DEFAULT 'all' COMMENT 'all: every condition must match; any: at least one',
+  `enabled` tinyint(1) NOT NULL DEFAULT 1 COMMENT '0: the rule is kept but never applied',
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  PRIMARY KEY (`id`),
+  KEY `category_rule_position` (`position`),
+  KEY `category_rule_category` (`category`),
+  CONSTRAINT `fk_category_rule_category` FOREIGN KEY (`category`) REFERENCES `bank_transaction_category` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `category_rule_condition` (
+  `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
+  `rule` int(10) unsigned NOT NULL,
+  `field` enum('label','amount','direction') NOT NULL COMMENT 'What is tested on the transaction',
+  `operator` enum('contains','starts_with','ends_with','equals','not_contains','=','<>','<','<=','>','>=') NOT NULL,
+  `value` varchar(60) NOT NULL COMMENT 'Label text in upper case, absolute amount (10.50) or direction (debit, credit)',
+  PRIMARY KEY (`id`),
+  KEY `category_rule_condition_rule` (`rule`),
+  CONSTRAINT `fk_category_rule_condition_rule` FOREIGN KEY (`rule`) REFERENCES `category_rule` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
 -- Table `budget`
 
 CREATE TABLE `budget` (
@@ -439,7 +472,8 @@ INSERT IGNORE INTO `schema_migrations` (`version`) VALUES
 ('2026-11-19_transaction_comment'),
 ('2026-11-25_transaction_account'),
 ('2026-11-27_user_tokens_valid_after'),
-('2026-11-28_user_role');
+('2026-11-28_user_role'),
+('2026-11-29_category_rule');
 
 SET FOREIGN_KEY_CHECKS = 1;
 COMMIT;

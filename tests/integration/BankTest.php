@@ -774,6 +774,7 @@ class BankTest extends DatabaseTestCase
         Db::query("INSERT INTO bank_account (bank_name, account_number, user_id) VALUES ('bank', 'labelonly', " . self::ADMIN . ")");
         [$byHand, $byRule] = array_map('intval', array_column(Db::select("SELECT id FROM bank_transaction_category WHERE id > 0 ORDER BY id LIMIT 2")->fetch_all(MYSQLI_ASSOC), 'id'));
         Db::execute("INSERT INTO bank_transaction_category_keyword (keyword, category) VALUES ('CARREFOUR', ?)", "i", $byRule);
+        $this->keywordsChanged();
         // Saved without a label by a previous version: the module only fills label (#328)
         $month = date('Y-m');
         $insert = "INSERT INTO bank_transaction (uuid, date, rdate, type, label, category, amount, pointed, bank_name, account_number, user)
@@ -1205,6 +1206,7 @@ class BankTest extends DatabaseTestCase
     public function testRuleNotification()
     {
         Db::query("UPDATE bank_transaction_category_keyword SET notify = 1 WHERE keyword = 'EDF'");
+        $this->keywordsChanged();
         $sent = Bank::alertRuleMatches([
             ['label' => 'PRLV SEPA EDF', 'amount' => -50.0],
             ['label' => 'CB BOULANGERIE', 'amount' => -3.2],
@@ -1218,6 +1220,7 @@ class BankTest extends DatabaseTestCase
     public function testRuleWithAmountNotifiesOnlyItsAmount()
     {
         Db::query("INSERT INTO bank_transaction_category_keyword (keyword, category, notify, amount) VALUES ('PAYPAL', 1, 1, 10.00)");
+        $this->keywordsChanged();
         $this->assertSame(0, Bank::alertRuleMatches([['label' => 'PAYPAL EUROPE', 'amount' => -25.0]]));
         $this->assertGreaterThan(0, Bank::alertRuleMatches([['label' => 'PAYPAL EUROPE', 'amount' => -10.0]]));
     }

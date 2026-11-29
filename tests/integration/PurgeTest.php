@@ -37,7 +37,7 @@ class PurgeTest extends DatabaseTestCase
         // The default category is kept: not counted
         $this->assertSame(4, $datasets['categories']['count']);
         $this->assertSame(5, $datasets['transactions']['count']);
-        $this->assertSame(['rules', 'budgets', 'transactions', 'transaction_tags'], $datasets['categories']['dependents']);
+        $this->assertSame(['rules', 'category_rules', 'rule_conditions', 'budgets', 'transactions', 'transaction_tags'], $datasets['categories']['dependents']);
         $this->assertSame(['transaction_tags'], $datasets['transactions']['dependents']);
         $this->assertSame(['insight_alerts'], $datasets['insights']['dependents']);
         $this->assertSame([], $datasets['deleted_transactions']['dependents']);
@@ -68,8 +68,9 @@ class PurgeTest extends DatabaseTestCase
         Db::query("INSERT INTO budget_alert (user_id, category, month, budget, spent, percent, sent_at) VALUES (1, 1, '2026-10-01', 200, 210, 105, NOW())");
         Db::query("UPDATE users SET budget_alert_category = 3 WHERE id = 1");
 
-        $purged = $this->purge(['categories', 'rules', 'budgets', 'transactions', 'transaction_tags'])['purged'];
-        $this->assertSame(['categories' => 4, 'rules' => 3, 'budgets' => 2, 'transactions' => 5, 'transaction_tags' => 0], $purged);
+        $purged = $this->purge(['categories', 'rules', 'category_rules', 'rule_conditions', 'budgets', 'transactions', 'transaction_tags'])['purged'];
+        $this->assertSame(['categories' => 4, 'rules' => 3, 'category_rules' => 3, 'rule_conditions' => 3, 'budgets' => 2, 'transactions' => 5,
+            'transaction_tags' => 0], $purged);
 
         $this->assertSame([['id' => '0']], Db::select("SELECT id FROM bank_transaction_category")->fetch_all(MYSQLI_ASSOC));
         // The foreign keys applied: the alerts of the categories gone, the alert category of the user none
@@ -81,7 +82,7 @@ class PurgeTest extends DatabaseTestCase
     public function testTheDependentsMustBeChosen()
     {
         try {
-            $this->purge(['categories', 'rules']);
+            $this->purge(['categories', 'rules', 'category_rules', 'rule_conditions']);
             $this->fail('Purge without the dependents accepted');
         } catch (ApiError $e) {
             $this->assertSame([400, 'purge_dependents'], [$e->getCode(), $e->getErrorCode()]);

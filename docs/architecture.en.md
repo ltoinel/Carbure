@@ -128,9 +128,11 @@ sequenceDiagram
 - Received transfers (type 1, the salary) dated from the day `next_month_day` (25 by
   default, 0: never) are attached to the 1st of the following month (`date`); `rdate` keeps
   the actual date, hence the UUID.
-- **Categorization** searches for the keywords of `bank_transaction_category_keyword` in
-  the label of uncategorized transactions of the last month (or of the whole history with
-  `POST /category/keyword/apply`).
+- **Categorization** tries the rules of `category_rule` (and their conditions,
+  `category_rule_condition`) in their order on the uncategorized transactions of the last
+  month (or of the whole history with `POST /rule/apply`): the first one that matches wins.
+  A single engine in PHP, `Carbure\Lib\RuleMatcher`, is used everywhere (synchronization,
+  import, resynchronization, notifications, apply, count).
 - Each notification goes through `Notification::notify()`, which sends it on the channels
   chosen by the recipient for that type (`sync`, `rule`, `expense`, `budget`): push
   (`Apns`) and/or email (`Mailer`, if an SMTP server is configured). The failure of one

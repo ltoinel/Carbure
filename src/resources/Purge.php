@@ -34,7 +34,11 @@ final class Purge {
      * Datasets that refer to each dataset, purged with it
      */
     public const DEPENDENTS = [
-        'categories' => ['rules', 'budgets', 'transactions'],
+        'categories' => ['rules', 'category_rules', 'budgets', 'transactions'],
+        // The two forms of the rules (keyword rules, rules with conditions) go together
+        'rules' => ['category_rules', 'rule_conditions'],
+        'category_rules' => ['rules', 'rule_conditions'],
+        'rule_conditions' => ['rules', 'category_rules'],
         'insights' => ['insight_alerts'],
         'transactions' => ['transaction_tags'],
         'tags' => ['transaction_tags'],
@@ -142,7 +146,7 @@ final class Purge {
         $pending = self::DEPENDENTS[$name] ?? [];
         while ($pending !== []) {
             $next = (string)array_shift($pending);
-            if (!in_array($next, $found, true)) {
+            if ($next !== $name && !in_array($next, $found, true)) {
                 $found[] = $next;
                 $pending = array_merge($pending, self::DEPENDENTS[$next] ?? []);
             }

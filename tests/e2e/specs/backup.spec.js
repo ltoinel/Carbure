@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 
 /** Data set of server/seed.php */
-const SEED = { categories: 8, rules: 4, budgets: 3, insights: 1, insight_alerts: 0, transactions: 11, deleted_transactions: 0, tags: 0, transaction_tags: 0 };
+const SEED = { categories: 8, rules: 4, category_rules: 4, rule_conditions: 4, budgets: 3, insights: 1, insight_alerts: 0, transactions: 11, deleted_transactions: 0, tags: 0, transaction_tags: 0 };
 
 /**
  * Opens Administration > Backup
@@ -69,18 +69,21 @@ test('an administrator exports chosen datasets, then restores them from the ZIP'
     const download = await downloading;
     expect(download.suggestedFilename()).toMatch(/^carbure-backup-\d{4}-\d{2}-\d{2}\.zip$/);
     const zip = await download.path();
-    expect(await zipNames(zip)).toEqual(['manifest.json', 'categories.json', 'rules.json', 'budgets.json', 'insights.json']);
+    expect(await zipNames(zip)).toEqual(['manifest.json', 'categories.json', 'rules.json', 'category_rules.json', 'rule_conditions.json',
+        'budgets.json', 'insights.json']);
     await expect(page.locator('.toast')).toHaveText(tr('backupExportDone'));
 
     // Changed after the backup
     const rulesList = await (await api.get('/api/category/keyword')).json();
     expect((await api.delete('/api/category/keyword', { params: { id: rulesList[0].id } })).ok()).toBeTruthy();
-    expect((await counts(api)).rules).toBe(SEED.rules - 1);
+    // The keyword rules are rules with conditions: both forms lose it
+    const changed = await counts(api);
+    expect([changed.rules, changed.category_rules, changed.rule_conditions]).toEqual([SEED.rules - 1, SEED.category_rules - 1, SEED.rule_conditions - 1]);
 
     // Import of the ZIP: its files listed with their rows, all selected
     await page.locator('#backup-file').setInputFiles(zip);
     const files = page.locator('fieldset.backup-datasets').filter({ hasText: tr('backupImportChoose') }).locator('.backup-dataset');
-    await expect(files).toHaveCount(4);
+    await expect(files).toHaveCount(6);
     await expect(files.filter({ hasText: 'rules.json' })).toContainText(tr('backupRows', { count: SEED.rules }));
     // The insights are not imported
     await page.locator('input[data-file="insights.json"]').uncheck();
@@ -90,7 +93,7 @@ test('an administrator exports chosen datasets, then restores them from the ZIP'
     await expect(dialog).toContainText(tr('backupDatasetRules'));
     await expect(dialog).not.toContainText(tr('backupDatasetInsights'));
     await dialog.getByRole('button', { name: tr('backupImportButton') }).click();
-    await expect(page.locator('.toast')).toHaveText(tr('backupImportDone', { count: SEED.categories + SEED.rules + SEED.budgets }));
+    await expect(page.locator('.toast')).toHaveText(tr('backupImportDone', { count: SEED.categories + SEED.rules + SEED.category_rules + SEED.rule_conditions + SEED.budgets }));
     await expect(dialog).toHaveCount(0);
 
     // Restored; the transactions kept
@@ -117,7 +120,8 @@ test('a dataset file replaces only its data, after the checks of the server', as
     await page.locator('.backup-import-button').click();
     await dialog.getByRole('button', { name: tr('backupImportButton') }).click();
     await expect(page.locator('.toast')).toHaveText(tr('backupImportDone', { count: 1 }));
-    expect(await counts(api)).toEqual({ ...SEED, rules: 1 });
+    // An older backup, with the keyword rules only: they become the rules with conditions
+    expect(await counts(api)).toEqual({ ...SEED, rules: 1, category_rules: 1, rule_conditions: 1 });
     const rules = await (await api.get('/api/category/keyword')).json();
     expect(rules.map(rule => rule.keyword)).toEqual(['BOULANGERIE']);
 });

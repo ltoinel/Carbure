@@ -1052,7 +1052,9 @@
     "backupExportHelp": "Seleziona i dati da salvare: viene scaricato un file ZIP, con un file JSON per tipo di dati. Utenti, password, token, dispositivi, impostazioni e connessioni bancarie non sono mai inclusi.",
     "backupDatasets": "Dati da esportare",
     "backupDatasetCategories": "Categorie",
-    "backupDatasetRules": "Regole di categorizzazione",
+    "backupDatasetRules": "Regole per parola chiave (versioni precedenti)",
+    "backupDatasetCategoryRules": "Regole di categorizzazione (con condizioni)",
+    "backupDatasetRuleConditions": "Condizioni delle regole",
     "backupDatasetBudgets": "Budget",
     "backupDatasetInsights": "Insight",
     "backupDatasetInsightAlerts": "Avvisi degli insight",
@@ -1285,6 +1287,14 @@
         "insight_alert_disabled": "Solo un insight mostrato può avere un avviso.",
         "search_amount_invalid": "Importo non valido: un numero positivo, il minimo non superiore al massimo",
         "search_date_invalid": "Data non valida",
-        "search_period_invalid": "La data di inizio non può seguire la data di fine"
+        "search_period_invalid": "La data di inizio non può seguire la data di fine",
+        "rule_conditions_empty": "Una regola richiede almeno una condizione",
+        "rule_conditions_limit": "Una regola ha al massimo {max} condizioni",
+        "rule_condition_field_invalid": "Campo di una condizione non valido: {field}",
+        "rule_condition_operator_invalid": "Operatore non valido per una condizione su {field}: {operator}",
+        "rule_direction_invalid": "Il verso deve essere addebito o accredito",
+        "rule_match_invalid": "Una regola richiede tutte le sue condizioni o almeno una",
+        "rule_order_invalid": "L'ordine deve elencare ogni regola una sola volta",
+        "rule_migration": "Le regole con condizioni richiedono le migrazioni del database in sospeso"
     }
 }

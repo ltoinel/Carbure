@@ -325,8 +325,17 @@ A rule associates a **keyword** with a category: any transaction whose label
   as an income of 10.00). Two rules can thus share a keyword: "PAYPAL" → Shopping and
   "PAYPAL · 10.00" → Spotify. A keyword has only one rule without amount, and one rule
   per amount.
-- When several rules match a transaction, **a rule with an amount wins** over the rules
-  without amount; otherwise **the rule created first** wins.
+- When several rules match a transaction, **the first one in the order of the rules
+  wins**. The rules with an amount come before those without, then in the order they were
+  created (the order before version 1.14.0).
+- **Rules with conditions** (API [`/rule`](api.md#regles-a-conditions-rule), portal editor
+  to come): a rule can combine several conditions, **all** of them or **at least one**: on
+  the label (contains, starts with, ends with, equals, does not contain), on the **amount
+  in absolute value** (=, ≠, <, ≤, >, ≥) and on the **direction** (debit or credit).
+  Example: "label contains AMAZON, amount > 50, debit" → Equipment. No regular expressions.
+  The order of the rules can be changed and a rule can be disabled without deleting it.
+  The keyword rules are simple rules ("label contains", "amount ="): they stay visible and
+  editable in the Rules tab.
 - **Creating or editing a rule applies it immediately to the whole history**, including
   transactions already categorized; the rule's dialog shows how many
   transactions it matches and how many are already in the category. A rule without

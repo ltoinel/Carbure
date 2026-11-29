@@ -393,7 +393,10 @@ ne changent pas. Tous les utilisateurs du foyer créent et utilisent les tags.
 ## Règles (administrateurs)
 
 Catégorisation automatique : une transaction dont le libellé contient le mot-clé reçoit
-la catégorie choisie.
+la catégorie choisie. L'onglet montre les règles simples (mot-clé, montant facultatif) ;
+les [règles à conditions](fonctionnalites.md#regles-de-categorisation) créées par l'API
+s'appliquent aussi mais n'y figurent pas encore (leur éditeur arrive dans une prochaine
+version).
 
 - **+** : ajout d'une règle (mot-clé + catégorie ou sous-catégorie) dans une modale. Le
   sélecteur de catégorie affiche l'icône, la couleur et le parent de chaque catégorie,

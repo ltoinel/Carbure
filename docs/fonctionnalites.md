@@ -330,8 +330,17 @@ Une règle associe un **mot-clé** à une catégorie : toute transaction dont le
   -10,00 € comme un revenu de 10,00 €). Deux règles peuvent ainsi partager un mot-clé :
   « PAYPAL » → Shopping et « PAYPAL · 10,00 € » → Spotify. Un mot-clé n'a qu'une règle
   sans montant, et qu'une règle par montant.
-- Quand plusieurs règles reconnaissent une transaction, **une règle avec un montant
-  l'emporte** sur les règles sans montant ; sinon, **la règle créée en premier** l'emporte.
+- Quand plusieurs règles reconnaissent une transaction, **la première dans l'ordre des
+  règles l'emporte**. Les règles avec un montant sont placées avant celles sans montant,
+  puis dans l'ordre de leur création (l'ordre d'avant la version 1.14.0).
+- **Règles à conditions** (API [`/rule`](api.md#regles-a-conditions-rule), éditeur du
+  portail à venir) : une règle peut combiner plusieurs conditions, **toutes** ou **au moins
+  une** : sur le libellé (contient, commence par, finit par, égal à, ne contient pas), sur
+  le **montant en valeur absolue** (=, ≠, <, ≤, >, ≥) et sur le **sens** (débit ou
+  crédit). Exemple : « libellé contient AMAZON, montant > 50, débit » → Équipement. Pas
+  d'expression régulière. L'ordre des règles est réglable et une règle peut être
+  désactivée sans être supprimée. Les règles par mot-clé sont des règles simples (« libellé
+  contient », « montant = ») : elles restent visibles et modifiables dans l'onglet Règles.
 - **Créer ou modifier une règle l'applique tout de suite à tout l'historique**, transactions
   déjà catégorisées comprises ; la fenêtre de la règle indique combien de transactions
   elle reconnaît et combien sont déjà dans la catégorie. Une règle sans montant laisse les

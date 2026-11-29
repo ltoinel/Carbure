@@ -1052,7 +1052,9 @@
     "backupExportHelp": "Markieren Sie die zu sichernden Daten: Eine ZIP-Datei wird heruntergeladen, mit einer JSON-Datei pro Datenart. Benutzer, Passwörter, Tokens, Geräte, Einstellungen und Bankverbindungen sind nie enthalten.",
     "backupDatasets": "Zu exportierende Daten",
     "backupDatasetCategories": "Kategorien",
-    "backupDatasetRules": "Kategorisierungsregeln",
+    "backupDatasetRules": "Stichwortregeln (ältere Versionen)",
+    "backupDatasetCategoryRules": "Kategorisierungsregeln (mit Bedingungen)",
+    "backupDatasetRuleConditions": "Bedingungen der Regeln",
     "backupDatasetBudgets": "Budgets",
     "backupDatasetInsights": "Insights",
     "backupDatasetInsightAlerts": "Insight-Warnungen",
@@ -1285,6 +1287,14 @@
         "insight_alert_disabled": "Nur ein angezeigtes Insight kann eine Warnung haben.",
         "search_amount_invalid": "Ungültiger Betrag: eine positive Zahl, das Minimum nicht über dem Maximum",
         "search_date_invalid": "Ungültiges Datum",
-        "search_period_invalid": "Das Startdatum darf nicht nach dem Enddatum liegen"
+        "search_period_invalid": "Das Startdatum darf nicht nach dem Enddatum liegen",
+        "rule_conditions_empty": "Eine Regel braucht mindestens eine Bedingung",
+        "rule_conditions_limit": "Eine Regel hat höchstens {max} Bedingungen",
+        "rule_condition_field_invalid": "Ungültiges Feld einer Bedingung: {field}",
+        "rule_condition_operator_invalid": "Ungültiger Operator für eine Bedingung auf {field}: {operator}",
+        "rule_direction_invalid": "Die Richtung muss Lastschrift oder Gutschrift sein",
+        "rule_match_invalid": "Eine Regel verlangt alle ihre Bedingungen oder mindestens eine",
+        "rule_order_invalid": "Die Reihenfolge muss jede Regel genau einmal enthalten",
+        "rule_migration": "Die Regeln mit Bedingungen erfordern die ausstehenden Datenbankmigrationen"
     }
 }

@@ -12,6 +12,8 @@ namespace Carbure\Resources;
 use Carbure\Lib\ApiError;
 use Carbure\Lib\ApiRoute;
 use Carbure\Lib\Db;
+use Carbure\Lib\RuleConditions;
+use Carbure\Lib\RuleMatcher;
 use Carbure\Lib\Setting;
 use Error;
 
@@ -229,13 +231,18 @@ final class Category {
     }
 
     /**
-     * Get the automatic categorization rules (keywords found in the labels).
+     * Get the automatic categorization rules (keywords found in the labels): the simple
+     * rules (one condition "label contains", at most one "amount =", see Rule), the
+     * other rules being listed by GET /rule.
      *
      * @return list<array<string, mixed>> The rules with their category name and amount (null: any amount), sorted by category
      */
     #[ApiRoute('/category/keyword', method: 'GET')]
     public static function getKeywords(): array
     {
+        if (Rule::ready()) {
+            return Rule::keywords();
+        }
         $sql = "SELECT k.id, k.keyword, k.category, c.name AS category_name, k.notify, " . self::amountColumn() . "
                 FROM bank_transaction_category_keyword k
                 JOIN bank_transaction_category c ON c.id = k.category
@@ -256,10 +263,7 @@ final class Category {
     private static function validateRule(?int $id, string $keyword, int $category, int|float|string|null $amount): array
     {
         // Labels are stored in upper case
-        $keyword = strtoupper(trim($keyword));
-        if ($keyword === '' || strlen($keyword) > 60) {
-            throw new ApiError("The keyword must contain 1 to 60 characters", 400, 'keyword_length');
-        }
+        $keyword = RuleConditions::label($keyword);
         if (!Db::queryOne("SELECT id FROM bank_transaction_category WHERE id=?", "i", $category)) {
             throw new ApiError("Category not found", 404, 'category_not_found');
         }
@@ -277,22 +281,16 @@ final class Category {
      */
     private static function ruleAmount(int|float|string|null $amount): ?string
     {
-        if ($amount === null || trim((string)$amount) === '') {
-            return null;
-        }
-        $value = str_replace(',', '.', trim((string)$amount));
-        $cents = is_numeric($value) ? (int)round(abs((float)$value) * 100) : 0;
-        if ($cents <= 0 || $cents >= 10000000000) {
-            throw new ApiError("Invalid amount", 400, 'rule_amount_invalid');
-        }
-        if (!self::amountReady()) {
+        $amount = RuleConditions::amount($amount);
+        if ($amount !== null && !self::amountReady()) {
             throw new ApiError("The amount of the rules needs the pending database migrations", 409, 'rule_amount_migration');
         }
-        return sprintf('%.2f', $cents / 100);
+        return $amount;
     }
 
     /**
-     * Check that no other rule has the same keyword and the same amount (or both no amount).
+     * Check that no other keyword rule has the same keyword and the same amount (or both
+     * no amount).
      *
      * @param int|null    $id      The rule being modified (null for a new one)
      * @param string      $keyword The keyword (upper case)
@@ -302,9 +300,8 @@ final class Category {
      */
     private static function checkUnique(?int $id, string $keyword, ?string $amount): void
     {
-        $duplicate = self::amountReady()
-            ? Db::queryOne("SELECT id FROM bank_transaction_category_keyword WHERE keyword=? AND amount <=> ? AND id<>?", "ssi", $keyword, $amount, $id ?? -1)
-            : Db::queryOne("SELECT id FROM bank_transaction_category_keyword WHERE keyword=? AND id<>?", "si", $keyword, $id ?? -1);
+        $duplicate = array_filter(self::getKeywords(), fn(array $rule): bool => (int)$rule['id'] !== $id
+            && $rule['keyword'] === $keyword && ($rule['amount'] === null ? null : (string)$rule['amount']) === $amount);
         if ($duplicate && $amount !== null) {
             throw new ApiError("A rule with this keyword and this amount already exists", 409, 'rule_amount_exists', ['amount' => $amount]);
         }
@@ -314,7 +311,8 @@ final class Category {
     }
 
     /**
-     * Add an automatic categorization rule.
+     * Add an automatic categorization rule: a rule "label contains the keyword" (+ "amount
+     * =", placed after the other rules with an amount, else after every rule).
      *
      * @param string                $keyword  The text to find in the transaction labels (stored in upper case)
      * @param int                   $category The category to set
@@ -330,21 +328,25 @@ final class Category {
         [$keyword, $amount] = self::validateRule(null, $keyword, $category, $amount);
 
         $notify = filter_var($notify, FILTER_VALIDATE_BOOLEAN) ? 1 : 0;
-        $stmt = $amount !== null
-            ? Db::execute("INSERT INTO bank_transaction_category_keyword (keyword, category, notify, amount) VALUES (?, ?, ?, ?)",
-                "siis", $keyword, $category, $notify, $amount)
-            : Db::execute("INSERT INTO bank_transaction_category_keyword (keyword, category, notify) VALUES (?, ?, ?)",
-                "sii", $keyword, $category, $notify);
-
-        $id = $stmt->insert_id;
+        if (Rule::ready()) {
+            $id = Rule::createSimple($keyword, $amount, $category, $notify);
+        } else {
+            $stmt = $amount !== null
+                ? Db::execute("INSERT INTO bank_transaction_category_keyword (keyword, category, notify, amount) VALUES (?, ?, ?, ?)",
+                    "siis", $keyword, $category, $notify, $amount)
+                : Db::execute("INSERT INTO bank_transaction_category_keyword (keyword, category, notify) VALUES (?, ?, ?)",
+                    "sii", $keyword, $category, $notify);
+            $id = (int)$stmt->insert_id;
+        }
         // The rule applies at once to the history (uncategorized transactions only if set so)
-        $applied = self::applyRule($keyword, $category, $amount);
+        $applied = Rule::applyAll($id, true);
 
         return ['id' => $id, 'keyword' => $keyword, 'category' => $category, 'notify' => $notify, 'amount' => $amount, 'applied' => $applied];
     }
 
     /**
-     * Modify a categorization rule (administrators).
+     * Modify a categorization rule (administrators): a keyword rule (see getKeywords()),
+     * which keeps its place unless it gets or loses its amount.
      *
      * @param int                   $id       The rule
      * @param string                $keyword  The keyword found in the labels
@@ -359,25 +361,28 @@ final class Category {
     public static function updateKeyword(int $id, string $keyword, int $category, bool|int|string|null $notify = false,
                                          int|float|string|null $amount = null): array
     {
-        $rule = Db::queryOne("SELECT " . self::amountColumn() . " FROM bank_transaction_category_keyword k WHERE k.id=?", "i", $id);
-        if (!$rule) {
+        $rule = array_column(self::getKeywords(), null, 'id')[$id] ?? null;
+        if ($rule === null) {
             throw new ApiError("Rule not found", 404, 'rule_not_found');
         }
         [$keyword, $amount] = self::validateRule($id, $keyword, $category, $amount ?? $rule['amount']);
         $notify = filter_var($notify, FILTER_VALIDATE_BOOLEAN) ? 1 : 0;
-        if (self::amountReady()) {
+        if (Rule::ready()) {
+            Rule::updateSimple($id, $keyword, $amount, $category, $notify, ($rule['amount'] === null) !== ($amount === null));
+        } elseif (self::amountReady()) {
             Db::execute("UPDATE bank_transaction_category_keyword SET keyword=?, category=?, notify=?, amount=? WHERE id=?",
                 "siisi", $keyword, $category, $notify, $amount, $id);
         } else {
             Db::execute("UPDATE bank_transaction_category_keyword SET keyword=?, category=?, notify=? WHERE id=?", "siii", $keyword, $category, $notify, $id);
         }
-        $applied = self::applyRule($keyword, $category, $amount);
+        $applied = Rule::applyAll($id, true);
 
         return ['id' => $id, 'keyword' => $keyword, 'category' => $category, 'notify' => $notify, 'amount' => $amount, 'applied' => $applied];
     }
 
     /**
-     * Number of transactions matched by a rule (see ruleCondition()) (administrators).
+     * Number of transactions a rule matches (administrators), except those of a rule with
+     * an amount placed before it (see Rule::countOf()).
      *
      * @param int $id The rule
      * @return array{matching: int, categorized: int} matching (transactions), categorized (with the category of the rule)
@@ -386,37 +391,7 @@ final class Category {
     #[ApiRoute('/category/keyword/count', method: 'GET', admin: true)]
     public static function countKeyword(int $id): array
     {
-        $rule = Db::queryOne("SELECT k.keyword, k.category, " . self::amountColumn() . " FROM bank_transaction_category_keyword k WHERE k.id=?", "i", $id);
-        if (!$rule) {
-            throw new ApiError("Rule not found", 404, 'rule_not_found');
-        }
-        [$where, $types, $params] = self::ruleCondition((string)$rule['keyword'], $rule['amount'] === null ? null : (string)$rule['amount']);
-        $row = Db::queryOne("SELECT COUNT(*) AS matching, SUM(category = ?) AS categorized FROM bank_transaction WHERE $where",
-            "i" . $types, $rule['category'], ...$params);
-        return ['matching' => (int)($row['matching'] ?? 0), 'categorized' => (int)($row['categorized'] ?? 0)];
-    }
-
-    /**
-     * SQL condition of the transactions (table bank_transaction, no alias) matched by a
-     * rule: the label contains the keyword and, for a rule with an amount, the absolute
-     * amount equals it. A rule without amount leaves the transactions matched by a rule
-     * with an amount (more specific, it wins).
-     *
-     * @param string      $keyword The keyword (upper case)
-     * @param string|null $amount  The amount of the rule (null for any amount)
-     * @return array{string, string, list<string>} [condition, types, params]
-     */
-    private static function ruleCondition(string $keyword, ?string $amount): array
-    {
-        $pattern = '%' . addcslashes($keyword, '%_\\') . '%';
-        if ($amount !== null) {
-            return ["label LIKE ? AND ABS(amount) = ?", "ss", [$pattern, $amount]];
-        }
-        if (!self::amountReady()) {
-            return ["label LIKE ?", "s", [$pattern]];
-        }
-        return ["label LIKE ? AND NOT EXISTS (SELECT 1 FROM bank_transaction_category_keyword k
-                 WHERE k.amount = ABS(bank_transaction.amount) AND LOCATE(k.keyword, bank_transaction.label) > 0)", "s", [$pattern]];
+        return Rule::countOf($id, true);
     }
 
     /**
@@ -429,6 +404,9 @@ final class Category {
     #[ApiRoute('/category/keyword', method: 'DELETE', admin: true, changes: ['categories'])]
     public static function deleteKeyword(int $id): bool
     {
+        if (Rule::ready()) {
+            return Rule::delete($id);
+        }
         $stmt = Db::execute("DELETE FROM bank_transaction_category_keyword WHERE id=?", "i", $id);
 
         if ($stmt->affected_rows === 0) {
@@ -475,120 +453,27 @@ final class Category {
     }
 
     /**
-     * SQL condition (to add with AND) of the transactions whose category the rules may
-     * change. A category chosen by hand is never overwritten. With keep_categorized, only
-     * the uncategorized transactions and the ones categorized by a rule (not the ones of
-     * unknown origin, categorized before the migration 2026-11-02_category_source).
-     *
-     * @return string " AND ..." or ""
-     */
-    private static function overwritable(): string
-    {
-        if (!Transaction::categorySourceReady()) {
-            return self::keepCategorized() ? " AND category = 0" : "";
-        }
-        return self::keepCategorized()
-            ? " AND (category = 0 OR category_source = '" . Transaction::SOURCE_RULE . "')"
-            : " AND NOT (category_source <=> '" . Transaction::SOURCE_MANUAL . "')";
-    }
-
-    /**
-     * Apply the rules to every transaction of the database (categorized ones
-     * included, unless keep_categorized is on), except the ones whose category was chosen
-     * by hand: the first matching rule gives its category (see find()). A split transaction
-     * and its parts keep the categories of the split.
+     * Apply the rules to every transaction of the database (see Rule::apply()).
      *
      * @return array{updated: int} The number of transactions whose category changed
      */
     #[ApiRoute('/category/keyword/apply', method: 'POST', admin: true, changes: ['transactions'])]
     public static function applyKeywords(): array
     {
-        $keywords = self::loadKeywords();
-        $sql = "SELECT id, label, category, amount FROM bank_transaction WHERE " . Transaction::NOT_SPLIT . self::overwritable();
-        $updated = 0;
-        foreach (Db::select($sql, "")->fetch_all(MYSQLI_ASSOC) as $row) {
-            $category = self::find($row['label'], $keywords, $row['amount']);
-            if ($category !== null && (int)$category !== (int)$row['category']) {
-                Db::execute("UPDATE bank_transaction SET category = ?" . Transaction::sourceSql(Transaction::SOURCE_RULE) . " WHERE id = ?",
-                    "ii", $category, $row['id']);
-                $updated++;
-            }
-        }
-        return ['updated' => $updated];
+        return Rule::apply();
     }
 
     /**
-     * Apply one rule to every transaction it matches (see ruleCondition(); categorized
-     * ones included, unless keep_categorized is on), except the ones whose category was
-     * chosen by hand, a split transaction and its parts.
+     * Get the category of a transaction based on its label and amount: the first rule
+     * that matches (see Carbure\Lib\RuleMatcher).
      *
-     * @param string      $keyword  The keyword (upper case)
-     * @param int         $category The category of the rule
-     * @param string|null $amount   The amount of the rule (null for any amount)
-     * @return int The number of transactions whose category changed
-     */
-    private static function applyRule(string $keyword, int $category, ?string $amount): int
-    {
-        [$where, $types, $params] = self::ruleCondition($keyword, $amount);
-        $sql = "UPDATE bank_transaction SET category = ?" . Transaction::sourceSql(Transaction::SOURCE_RULE)
-            . " WHERE $where AND category <> ? AND " . Transaction::NOT_SPLIT . self::overwritable();
-        return (int)Db::execute($sql, "i{$types}i", $category, ...[...$params, $category])->affected_rows;
-    }
-
-    /**
-     * Get the category of a transaction based on its label and amount.
-     *
-     * @param string                          $label    The label of the transaction
-     * @param list<array<string, mixed>>|null $keywords The keywords already loaded (loaded when null)
-     * @param int|float|string|null           $amount   The amount of the transaction (null: only the rules without amount match)
+     * @param string                $label  The label of the transaction
+     * @param RuleMatcher|null      $rules  The rules already loaded (loaded when null)
+     * @param int|float|string|null $amount The amount of the transaction (null: the rules on the amount or the direction do not match)
      * @return int|null The category id or null if not found
      */
-    public static function find(string $label, ?array $keywords = null, int|float|string|null $amount = null): ?int
+    public static function find(string $label, ?RuleMatcher $rules = null, int|float|string|null $amount = null): ?int
     {
-        $keywords ??= self::loadKeywords();
-
-        // The first rule matching gives the category (the rules with an amount come first)
-        foreach ($keywords as $row) {
-            if (self::matches($row, $label, $amount)) {
-                return (int)$row["category"];
-            }
-        }
-
-        return null;
-    }
-
-    /**
-     * Check if a rule matches a transaction: its label contains the keyword and, for a
-     * rule with an amount, its absolute amount equals it to the cent (10 matches an
-     * expense of -10.00 and an income of 10.00).
-     *
-     * @param array<string, mixed>  $rule   The rule (keyword, amount: null or missing for any amount)
-     * @param string                $label  The label of the transaction
-     * @param int|float|string|null $amount The amount of the transaction (null: unknown)
-     * @return bool True if the rule matches
-     */
-    public static function matches(array $rule, string $label, int|float|string|null $amount): bool
-    {
-        if (strpos($label, (string)$rule['keyword']) === false) {
-            return false;
-        }
-        if (($rule['amount'] ?? null) === null) {
-            return true;
-        }
-        return is_numeric($amount) && (int)round(abs((float)$amount) * 100) === (int)round((float)$rule['amount'] * 100);
-    }
-
-    /**
-     * Load all the categorization keywords: the rules with an amount first (more
-     * specific), then in rule creation order.
-     *
-     * @return list<array<string, mixed>> The rows (keyword, category, notify, amount)
-     */
-    public static function loadKeywords(): array
-    {
-        $sql = self::amountReady()
-            ? "SELECT keyword, category, notify, amount FROM bank_transaction_category_keyword ORDER BY amount IS NULL, id"
-            : "SELECT keyword, category, notify, NULL AS amount FROM bank_transaction_category_keyword ORDER BY id";
-        return Db::select($sql, "")->fetch_all(MYSQLI_ASSOC);
+        return ($rules ?? Rule::matcher())->category($label, $amount);
     }
 }

@@ -31,6 +31,8 @@ erDiagram
     bank_transaction_category ||--o{ bank_transaction : "catégorise"
     bank_transaction_category ||--o{ bank_transaction_category : "parent"
     bank_transaction_category ||--o{ bank_transaction_category_keyword : "mots-clés"
+    bank_transaction_category ||--o{ category_rule : "règles"
+    category_rule ||--o{ category_rule_condition : "conditions"
     bank_transaction_category ||--o{ budget : "budgétée"
     bank_backend ||--o{ bank_account : "connexion"
     users ||--o{ bank_transaction_deleted : "a supprimé"
@@ -157,6 +159,21 @@ erDiagram
         varchar icon
         varchar color
     }
+    category_rule {
+        int id PK
+        int position "ordre d'essai"
+        tinyint category FK
+        tinyint notify
+        enum match_mode "all, any"
+        tinyint enabled
+    }
+    category_rule_condition {
+        int id PK
+        int rule FK
+        enum field "label, amount, direction"
+        enum operator
+        varchar value
+    }
     bank_transaction_category_keyword {
         int id PK
         varchar keyword UK "unique avec amount"
@@ -220,7 +237,9 @@ hexadécimal), ou `bank_name` `manual` (compte manuel, saisies antérieures). `c
 | `transaction_tag` | Tags des transactions (`transaction_id`, `tag_id`) ; supprimés avec la transaction ou le tag. |
 | `bank_transaction_deleted` | Transactions supprimées par un utilisateur (`uuid`, `account_number`, `deleted_at`, `user_id` mis à `NULL` si l'utilisateur est supprimé) : la synchronisation et l'import d'un relevé ignorent ces UUID sur ce compte, une transaction supprimée ne revient pas. `account_number` vide (suppression antérieure à la migration `2026-11-25_transaction_account`, ou transaction sans compte) : ignorée sur tous les comptes. |
 | `bank_transaction_category` | Catégories hiérarchiques (`parent_category`, `0` = racine). La catégorie `0` « Non catégorisé » (`HORS-BUDGET`) est créée par l'installation et protégée. |
-| `bank_transaction_category_keyword` | Règles : mots-clés (en majuscules) recherchés dans les libellés pour catégoriser automatiquement ; `notify` = chaque nouvelle transaction qui correspond est signalée au foyer. |
+| `category_rule` | Règles de catégorisation, essayées par `position` puis `id` : la première qui correspond donne sa `category`. `match_mode` = `all` (toutes les conditions) ou `any` (au moins une) ; `enabled` = `0` : gardée mais jamais appliquée ; `notify` = chaque nouvelle transaction qui correspond est signalée au foyer. Supprimées avec leur catégorie. |
+| `category_rule_condition` | Conditions d'une règle (supprimées avec elle) : `field` `label` (`contains`, `starts_with`, `ends_with`, `equals`, `not_contains` ; `value` en majuscules), `amount` (`=`, `<>`, `<`, `<=`, `>`, `>=` sur la valeur absolue ; `value` `10.50`) ou `direction` (`=` ; `value` `debit` ou `credit`). |
+| `bank_transaction_category_keyword` | Copie des règles simples (« libellé contient » `keyword`, « montant = » `amount`), avec les mêmes `id`, réécrite par le serveur après chaque modification des règles : pour les versions antérieures à 1.14.0 et les insights. Avant la migration `2026-11-29_category_rule`, c'était la table des règles. |
 | `budget` | Budget d'une catégorie pour un mois (unique par catégorie et date), en `DECIMAL(10,2)`, avec une note facultative (`note`, 200 caractères). |
 | `budget_insight` | Insights : requête SQL renvoyant une colonne `amount`, avec les marqueurs `{month}` et `{year}` remplacés par des entiers ; `icon` (icône Material, facultative) et `color` (13 couleurs) ; `enabled` = carte affichée (`0` : masqué, proposé par le bouton **+**, non calculé) ; `position` = place de la carte (tri par `position` puis `id`). |
 | `settings` | Réglages modifiés depuis le portail (`mcp_enabled`). |
