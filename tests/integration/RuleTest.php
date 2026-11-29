@@ -129,6 +129,27 @@ class RuleTest extends DatabaseTestCase
         $this->assertSame(['1', '2', '3'], array_column($this->keywordTable(), 'id'));
     }
 
+    public function testANewSimpleRuleWithAnAmountGoesBeforeTheRulesWithoutOne()
+    {
+        // SUPERMARCHE of 80 to category 1, added after the keyword rule SUPERMARCHE but placed before it: it wins at once
+        $big = Rule::create(1, [$this->condition('label', 'contains', 'SUPERMARCHE'), $this->condition('amount', '=', '80')]);
+        $this->assertSame([1, 1], [(int)$big['position'], $big['applied']]);
+        $this->assertSame([(string)$big['id'], '1', '2', '3'], array_column(Rule::get(), 'id'));
+        $this->assertSame([1, 2], [$this->category('u1'), $this->category('u5')]);
+        $this->assertSame(1, Category::find('CB SUPERMARCHE', null, -80));
+        $this->assertSame(2, Category::find('CB SUPERMARCHE', null, -8));
+
+        // A second one goes after it, still before the rules without amount
+        $small = Rule::create(3, [$this->condition('amount', '=', '50'), $this->condition('label', 'contains', 'EDF')]);
+        $rules = Rule::get();
+        $this->assertSame([(string)$big['id'], (string)$small['id'], '1', '2', '3'], array_column($rules, 'id'));
+        $this->assertSame(['1', '2', '3', '4', '5'], array_map('strval', array_column($rules, 'position')));
+
+        // Any other condition with the amount: after every rule
+        $other = Rule::create(1, [$this->condition('label', 'contains', 'EDF'), $this->condition('amount', '>', '40')]);
+        $this->assertSame(6, (int)$other['position']);
+    }
+
     public function testApplyKeepsTheCategoriesChosenByHandAndTheSplits()
     {
         Db::query("UPDATE bank_transaction SET category = 4, category_source = 'manual' WHERE uuid = 'u5'");
