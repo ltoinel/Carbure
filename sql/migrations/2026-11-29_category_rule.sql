@@ -6,7 +6,9 @@
 -- contains" (+ "amount =" when it has an amount) with the same id, in today's order (the
 -- rules with an amount first, then by id). bank_transaction_category_keyword is kept: the
 -- server rewrites it with the simple rules after each change (older versions, insights).
--- applied-if: SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'category_rule_condition'
+-- Its last statement sets the comment of category_rule: a migration stopped before (tables
+-- created, rules not converted yet) is run again, it does not count as applied.
+-- applied-if: SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'category_rule' AND TABLE_COMMENT = 'Categorization rules with conditions'
 
 CREATE TABLE IF NOT EXISTS `category_rule` (
   `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
@@ -45,3 +47,5 @@ INSERT INTO `category_rule_condition` (`rule`, `field`, `operator`, `value`)
 
 INSERT INTO `category_rule_condition` (`rule`, `field`, `operator`, `value`)
   SELECT `id`, 'amount', '=', `amount` FROM `bank_transaction_category_keyword` WHERE `amount` IS NOT NULL ORDER BY `id`;
+
+ALTER TABLE `category_rule` COMMENT = 'Categorization rules with conditions';

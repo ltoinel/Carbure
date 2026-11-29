@@ -279,6 +279,28 @@ class RuleTest extends DatabaseTestCase
         }
     }
 
+    public function testAMigrationStoppedBeforeConvertingTheRulesIsRunAgain()
+    {
+        // Stopped after creating the tables: no rule converted, no comment on category_rule
+        Db::query("DELETE FROM schema_migrations WHERE version = '2026-11-29_category_rule'");
+        Db::query("DELETE FROM category_rule");
+        Db::query("ALTER TABLE category_rule COMMENT = ''");
+        $ready = new ReflectionProperty(Rule::class, 'ready');
+        try {
+            // Not recorded as applied: run again, the keyword rules converted
+            $this->assertContains('2026-11-29_category_rule', (new Migrator(Db::getConnection()))->migrate());
+            $ready->setValue(null, null);
+            $keywords = (int)Db::queryOne("SELECT COUNT(*) AS n FROM bank_transaction_category_keyword", "")['n'];
+            $this->assertGreaterThan(0, $keywords);
+            $this->assertCount($keywords, Rule::get());
+            $comment = Db::queryOne("SELECT TABLE_COMMENT AS c FROM information_schema.TABLES
+                WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'category_rule'", "");
+            $this->assertSame('Categorization rules with conditions', $comment['c']);
+        } finally {
+            $ready->setValue(null, null);
+        }
+    }
+
     public function testBeforeTheMigrationTheKeywordRoutesKeepWorking()
     {
         $this->withoutRuleTables(function () {

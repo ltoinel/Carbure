@@ -183,7 +183,7 @@ CREATE TABLE `category_rule` (
   KEY `category_rule_position` (`position`),
   KEY `category_rule_category` (`category`),
   CONSTRAINT `fk_category_rule_category` FOREIGN KEY (`category`) REFERENCES `bank_transaction_category` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Categorization rules with conditions';
 
 CREATE TABLE `category_rule_condition` (
   `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
