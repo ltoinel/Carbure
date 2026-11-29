@@ -103,12 +103,11 @@ final class Woob {
     /**
      * Before woob runs: with a key (Secret), encrypt the credentials still in clear in the
      * file of the banks (first start with a key, bank added by hand) and those encrypted
-     * with the previous key; without one, refuse to run woob on encrypted credentials
-     * rather than let it fail on each bank.
+     * with the previous key. The banks whose credentials cannot be decrypted (no key, or
+     * another one) are left out of each run of woob (unreadableBackends()).
      *
      * @return void
-     * @throws Exception If the credentials are encrypted and no key is configured, or the
-     *                   key is too short
+     * @throws Exception If the key is too short
      */
     private static function protectCredentials(): void
     {
@@ -122,9 +121,6 @@ final class Woob {
         }
         if (Secret::available()) {
             self::rewriteBackends($file, self::encryptSettings(...));
-        } elseif (self::credentialsStatus()['encrypted'] > 0) {
-            throw new Exception("The bank credentials are encrypted and " . Secret::KEY . " is not set: give the key back "
-                . "to Carbure (environment or secret file), or connect the banks again");
         }
     }
 
@@ -156,6 +152,83 @@ final class Woob {
             $status['undecryptable'] += (int)($status['key'] && Secret::decrypt($m[1]) === null);
         }
         return $status;
+    }
+
+    /**
+     * Banks (woob backends) with a credential encrypted by Carbure that cannot be
+     * decrypted: no key configured, or not the key it was encrypted with (key rotated
+     * without the previous one, backup restored on another instance). woob runs the
+     * command of every setting of every bank it loads and stops on the first one that
+     * fails: these banks are left out of its runs, so that the others keep syncing (#561).
+     *
+     * @return list<string> The names of the backends
+     * @throws Exception If the key is too short
+     */
+    public static function unreadableBackends(): array
+    {
+        try {
+            $file = self::backendsFile();
+        } catch (Exception $e) {
+            return [];
+        }
+        $content = is_file($file) ? (string)@file_get_contents($file) : '';
+        if (!str_contains($content, 'carbure-secret')) {
+            return [];
+        }
+        $key = Secret::available();
+        $unreadable = [];
+        foreach (self::sectionContents($content) as $backend => $section) {
+            foreach (self::settingLines($section) as $value) {
+                if (preg_match(self::ENCRYPTED_SETTING, $value, $m) && (!$key || Secret::decrypt($m[1]) === null)) {
+                    $unreadable[] = $backend;
+                    break;
+                }
+            }
+        }
+        return $unreadable;
+    }
+
+    /**
+     * Content of each section (backend) of a configuration file of woob.
+     *
+     * @param string $content The content of the file
+     * @return array<string, string> The lines of each section, by name
+     */
+    private static function sectionContents(string $content): array
+    {
+        $sections = [];
+        $name = null;
+        foreach (explode("\n", $content) as $line) {
+            if (preg_match('/^\[(.+)\][ \t]*\r?$/', $line, $m)) {
+                $name = $m[1];
+                $sections[$name] = '';
+            } elseif ($name !== null) {
+                $sections[$name] .= "$line\n";
+            }
+        }
+        return $sections;
+    }
+
+    /**
+     * Option of woob leaving out the banks whose credentials cannot be decrypted, and
+     * refusal when the bank asked is one of them, with what to do.
+     *
+     * @param string|null $backend The bank the command is for, null for every bank
+     * @return string The option (" -e <names>"), or ''
+     * @throws Exception If the credentials of the bank asked cannot be decrypted
+     */
+    private static function readableOnly(?string $backend = null): string
+    {
+        $unreadable = self::unreadableBackends();
+        if ($backend !== null && in_array($backend, $unreadable, true)) {
+            throw new Exception("The credentials of the bank $backend cannot be decrypted: " . Secret::KEY . " is missing "
+                . "or is not the key they were encrypted with. Give that key back to Carbure, or connect the bank again");
+        }
+        if ($unreadable === []) {
+            return '';
+        }
+        Logger::warn("woob: bank(s) left out, their credentials cannot be decrypted: " . implode(', ', $unreadable));
+        return ' -e ' . escapeshellarg(implode(',', $unreadable));
     }
 
     /**
@@ -418,7 +491,7 @@ final class Woob {
     public static function listAccounts(?string $backend = null, bool $interactive = false, ?callable $onMessage = null): array
     {
         $woob_path = self::path();
-        $only = $backend === null ? '' : ' -b ' . escapeshellarg($backend);
+        $only = $backend === null ? self::readableOnly() : ' -b ' . escapeshellarg($backend) . self::readableOnly($backend);
         $command = "$woob_path bank list$only -f json" . self::loggingOptions();
         Logger::debug("Calling woob : $command");
 
@@ -454,7 +527,8 @@ final class Woob {
             throw new Exception("Invalid bank account $bankId");
         }
         // Only their id: the check needs nothing else of the accounts
-        $command = self::path() . " bank list -b " . escapeshellarg($backend) . " -f json -s id" . self::loggingOptions();
+        $command = self::path() . " bank list -b " . escapeshellarg($backend) . self::readableOnly($backend) . " -f json -s id"
+            . self::loggingOptions();
         Logger::debug("Calling woob : $command");
         if ($onCommand !== null) {
             $onCommand($command);
@@ -965,7 +1039,8 @@ final class Woob {
      * @param string $type  The type of transactions to get (coming or history)
      * @param string $bankId The bank account identifier
      * @return string The full command to execute
-     * @throws Exception If the account would be read as an option by woob
+     * @throws Exception If the account would be read as an option by woob, or the credentials of
+     *                   its bank cannot be decrypted
      */
     private static function buildCommand(string $type, string $bankId): string
     {
@@ -981,9 +1056,11 @@ final class Woob {
         if (str_starts_with($bankId, '-')) {
             throw new Exception("Invalid bank account $bankId");
         }
+        // woob loads every bank to read the one of the account: the unreadable ones left out
+        $readable = self::readableOnly(str_contains($bankId, '@') ? substr((string)strrchr($bankId, '@'), 1) : null);
         $bankId = escapeshellarg($bankId);
 
-        return "$woob_path bank $type $bankId --count $woob_transactions$auto_update_flag" . self::loggingOptions()
+        return "$woob_path bank $type $bankId$readable --count $woob_transactions$auto_update_flag" . self::loggingOptions()
             . " -f json -s date,rdate,amount,raw,label,type,category,card";
     }
 

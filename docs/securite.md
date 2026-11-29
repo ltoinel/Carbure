@@ -498,7 +498,7 @@ graves saisie dans le portail reste refusée.
 | Pas de clé | Comportement actuel (identifiants en clair) ; un avertissement s'affiche aux administrateurs sur la page **Comptes** |
 | Clé ajoutée | Les identifiants en clair sont chiffrés avant le prochain appel à woob |
 | Clé à remplacer | Donnez la nouvelle dans `CARBURE_SECRET_KEY` et l'ancienne dans `CARBURE_SECRET_KEY_OLD` : tout est rechiffré au prochain appel à woob, puis retirez l'ancienne |
-| Clé absente ou différente | woob n'est pas lancé, ou échoue avec « The bank credentials cannot be decrypted » ; la page **Comptes** le signale |
+| Clé absente ou différente | Les banques dont la clé ne lit pas les identifiants sont écartées de woob : les autres continuent de se synchroniser, les leurs échouent avec « The credentials of the bank … cannot be decrypted » ; la page **Comptes** le signale |
 | Clé perdue | Supprimez les banques dans la page **Comptes** puis reconnectez-les : les transactions sont conservées |
 
 **Limites.**

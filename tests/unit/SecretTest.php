@@ -257,10 +257,52 @@ class SecretTest extends TestCase
         $this->assertSame($before, file_get_contents(Woob::backendsFile()));
         $this->assertSame(['key' => true, 'settings' => 1, 'encrypted' => 1, 'clear' => 0, 'undecryptable' => 1], Woob::credentialsStatus());
 
-        // No key at all: woob is not even started
+        // No key at all: the bank is left out of the runs of woob (#561)
         $this->keys(null);
-        $this->expectExceptionMessage('The bank credentials are encrypted and CARBURE_SECRET_KEY is not set');
         Woob::path();
+        $this->assertSame(['mybnp'], Woob::unreadableBackends());
+    }
+
+    public function testABankWhoseCredentialsCannotBeDecryptedIsLeftOut()
+    {
+        // One bank encrypted with a key no longer configured, one with the current key
+        $this->keys(self::OTHER);
+        Woob::addBackend('cic', 'oldcic', ['login' => 'jdoe', 'password' => 'lost']);
+        $this->keys(self::KEY);
+        Woob::addBackend('bnp', 'mybnp', ['password' => 'hunter2']);
+        file_put_contents(Woob::backendsFile(), "[manual]\n_module = bnp\npassword = `pass show bnp`\n", FILE_APPEND);
+        $this->assertSame(['oldcic'], Woob::unreadableBackends());
+
+        // The other banks keep syncing: woob leaves the unreadable one out (it would stop on it)
+        $build = new ReflectionMethod(Woob::class, 'buildCommand');
+        $command = $build->invoke(null, 'history', '123@mybnp');
+        $this->assertStringContainsString("bank history '123@mybnp' -e 'oldcic' --count", $command);
+
+        // Its own accounts: refused with what to do
+        try {
+            $build->invoke(null, 'history', '456@oldcic');
+            $this->fail('Built');
+        } catch (Exception $e) {
+            $this->assertStringStartsWith('The credentials of the bank oldcic cannot be decrypted: CARBURE_SECRET_KEY', $e->getMessage());
+        }
+        try {
+            Woob::findAccount('456@oldcic');
+            $this->fail('Listed');
+        } catch (Exception $e) {
+            $this->assertStringStartsWith('The credentials of the bank oldcic cannot be decrypted', $e->getMessage());
+        }
+
+        // The previous key given back: nothing left out any more
+        $this->keys(self::KEY, self::OTHER);
+        $this->assertSame([], Woob::unreadableBackends());
+        $this->assertStringNotContainsString(' -e ', $build->invoke(null, 'history', '123@mybnp'));
+    }
+
+    public function testNothingIsLeftOutWithoutEncryptedCredentials()
+    {
+        $this->keys(null);
+        file_put_contents(Woob::backendsFile(), "[bnp]\n_module = bnp\npassword = hunter2\n");
+        $this->assertSame([], Woob::unreadableBackends());
     }
 
     public function testTheErrorOfWoobOnACredentialIsExplained()

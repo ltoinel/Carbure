@@ -494,7 +494,7 @@ portal is still refused.
 | No key | Today's behaviour (credentials in plaintext); a warning is shown to the administrators on the **Accounts** page |
 | Key added | The plaintext credentials are encrypted before the next call to woob |
 | Key to replace | Give the new one in `CARBURE_SECRET_KEY` and the old one in `CARBURE_SECRET_KEY_OLD`: everything is encrypted again at the next call to woob, then remove the old one |
-| Key missing or different | woob is not started, or fails with "The bank credentials cannot be decrypted"; the **Accounts** page reports it |
+| Key missing or different | The banks whose credentials the key cannot read are left out of woob: the others keep syncing, theirs fail with "The credentials of the bank … cannot be decrypted"; the **Accounts** page reports it |
 | Key lost | Remove the banks on the **Accounts** page then connect them again: the transactions are kept |
 
 **Limits.**
