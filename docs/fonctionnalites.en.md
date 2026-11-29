@@ -316,30 +316,30 @@ the creation, modification and deletion of a category to other users
 
 [![Play the video “Carbure: categorization that works for you” (YouTube, in French)](assets/videos/regles.jpg){ width="1280" height="720" loading=lazy }<span class="teaser__play" aria-hidden="true"></span>](https://www.youtube.com/watch?v=GLg3n4zoRgI){ .teaser data-youtube="GLg3n4zoRgI" title="Carbure: categorization that works for you (YouTube, in French)" }
 
-A rule associates a **keyword** with a category: any transaction whose label
-**contains** this keyword receives the category ("CARREFOUR" → Supermarket).
+A rule gives its category to the transactions that meet its **conditions**. The most
+common one is a simple rule, a **keyword**: any transaction whose label **contains** this
+keyword receives the category ("CARREFOUR" → Supermarket).
 
-- The keyword is stored in uppercase, like the labels.
-- **Amount (optional)**: a rule with an amount only applies to the transactions of this
-  amount, **in absolute value and to the cent** ("10" matches an expense of -10.00 as well
-  as an income of 10.00). Two rules can thus share a keyword: "PAYPAL" → Shopping and
-  "PAYPAL · 10.00" → Spotify. A keyword has only one rule without amount, and one rule
-  per amount.
-- When several rules match a transaction, **the first one in the order of the rules
-  wins**. The rules with an amount come before those without, then in the order they were
-  created (the order before version 1.14.0).
-- **Rules with conditions** (API [`/rule`](api.md#regles-a-conditions-rule), portal editor
-  to come): a rule can combine several conditions, **all** of them or **at least one**: on
-  the label (contains, starts with, ends with, equals, does not contain), on the **amount
-  in absolute value** (=, ≠, <, ≤, >, ≥) and on the **direction** (debit or credit).
-  Example: "label contains AMAZON, amount > 50, debit" → Equipment. No regular expressions.
-  The order of the rules can be changed and a rule can be disabled without deleting it.
-  The keyword rules are simple rules ("label contains", "amount ="): they stay visible and
-  editable in the Rules tab.
+- **Conditions** (at most 10 per rule): on the **label** (contains, starts with, ends with,
+  is equal to, does not contain; text stored in uppercase, like the labels, accents count),
+  on the **amount in absolute value and to the cent** (=, ≠, <, ≤, >, ≥: "10" matches an
+  expense of -10.00 as well as an income of 10.00) and on the **direction** (debit or
+  credit). No regular expressions.
+- The rule applies when **all** its conditions are met, or **at least one**. Example:
+  "label contains AMAZON, amount > 50, debit" → Equipment.
+- **Order of the rules**: when several rules match a transaction, **the first one in the
+  order wins**. The order is changed in the Rules tab (move up and move down arrows, with
+  the keyboard as with the mouse); a new rule is placed at the end. Two rules can thus share
+  a keyword: "PAYPAL · 10.00" → Spotify placed before "PAYPAL" → Shopping. The existing
+  rules keep the order of before version 1.14.0 (those with an amount first, then in the
+  order they were created).
+- A rule can be **disabled** without deleting it: it no longer categorizes anything, the
+  transactions keep their category.
 - **Creating or editing a rule applies it immediately to the whole history**, including
-  transactions already categorized; the rule's dialog shows how many
-  transactions it matches and how many are already in the category. A rule without
-  amount leaves the transactions matched by a rule with an amount.
+  transactions already categorized, where it is the first rule to match; before saving,
+  the rule's dialog shows how many transactions its conditions match (whatever the other
+  rules), how many are already in the category, and the most recent ones. The mobile apps
+  create simple rules ([`/category/keyword`](api.md#regles-a-conditions-rule)).
 - **A category chosen by hand is never overwritten by a rule**: Carbure remembers the
   origin of the category of each transaction (a rule, or a choice by hand from the portal,
   the mobile apps, a split or a transaction entered by hand). The categories set before

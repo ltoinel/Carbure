@@ -21,14 +21,15 @@ keeps track of what was done).
       5. remove the `[apns]` section and `data/conf/certs/*.p8` from the NAS (no longer used);
       6. later: a release workflow publishing the image of Carbure Push to a registry.
 
-- [ ] **Rules with conditions (#529), what is left**: the portal editor (#530: conditions,
-      all/any, order by drag and drop, preview with `POST /rule/count`, enable/disable;
-      until then the Rules tab only lists the simple rules); later, new conditions (account,
-      day of the month) and reuse of `RuleMatcher` (tags, recurring transactions #408).
+- [ ] **Rules with conditions (#529, #530), what is left**: new conditions (account, day
+      of the month) and reuse of `RuleMatcher` (tags, recurring transactions #408); drag and
+      drop of the rules in the Rules tab (move up / down buttons only for now); the mobile
+      apps still create simple rules (`/category/keyword`) and do not list the others.
       `bank_transaction_category_keyword` is now a copy of the simple rules rewritten by the
       server: drop it (and the `rules` backup dataset) once no supported version reads it.
       Deployment: migration `2026-11-29_category_rule` applied at container start (the code
-      works before it, reading the keyword rules; the `/rule` write routes answer 409 until then).
+      works before it, reading the keyword rules; the `/rule` write routes answer 409 until
+      then, so the Rules tab of the portal cannot change a rule before it).
 
 - [ ] **Read-only role (#539), what is left**: the portal hides the write actions from a
       read-only member (e2e `viewer.spec.js`); left: the iOS and Android apps (separate
