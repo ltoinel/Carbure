@@ -403,20 +403,23 @@ Only these routes do not require a JWT (a unit test checks it):
 ### Bank credentials and backups { #identifiants-bancaires-et-sauvegardes }
 
 The credentials of your banks are not in the database: woob keeps them in `data/woob`, **in
-plaintext**.
+plaintext** until their [encryption](#chiffrement-des-identifiants-bancaires) is enabled.
+The woob sessions stay in plaintext there in any case.
 
 | File | Content |
 |---|---|
 | `data/woob/.config/woob/backends` | Login and password of each connected bank |
 | `data/woob/.local/share/woob/` | woob sessions: cookies, trusted-device tokens obtained after a two-step validation |
 
-**A copy of `data/woob` is therefore a copy of your bank credentials**: a backup, a
-snapshot of the volume, a disk image or a stolen disk.
+**Without an encryption key, a copy of `data/woob` is therefore a copy of your bank
+credentials**: a backup, a snapshot of the volume, a disk image or a stolen disk. With the
+key, the copy still holds the woob sessions.
 
 | Protection | Protects from | Does not protect from |
 |---|---|---|
 | File readable by its owner only (`chmod 600`) | The other accounts of the server | `root` on the host, any copy of the volume |
 | Credentials never on the command line | The other processes of the container (`ps`) | Reading the file itself |
+| [Encryption key](#chiffrement-des-identifiants-bancaires) outside `data/` | Any copy of the volume, for the credentials | The woob sessions, code run in the container |
 
 To back up without exposing these credentials, either:
 
@@ -427,8 +430,7 @@ To back up without exposing these credentials, either:
   in the database).
 
 The backup of the portal (**Administration → Backup**) holds **no bank credentials**: it
-only exports data of the database. Encrypting these credentials on disk is tracked in
-issue [#532](https://github.com/ltoinel/Carbure/issues/532).
+only exports data of the database.
 
 ## Deployment recommendations { #recommandations-de-deploiement }
 

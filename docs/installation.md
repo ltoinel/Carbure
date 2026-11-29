@@ -173,7 +173,8 @@ la base de données. Aucun mot de passe administrateur n'est passé par
 l'environnement : il est choisi dans l'assistant.
 
 !!! warning "Une sauvegarde de `data/woob` contient vos identifiants bancaires"
-    woob y garde l'identifiant et le mot de passe de chaque banque, en clair. Chiffrez vos
+    woob y garde l'identifiant et le mot de passe de chaque banque, en clair sans
+    `CARBURE_SECRET_KEY`, et ses sessions dans tous les cas. Chiffrez vos
     sauvegardes avant qu'elles ne quittent le serveur, ou excluez-en `data/woob` : voir
     [Identifiants bancaires et sauvegardes](securite.md#identifiants-bancaires-et-sauvegardes).
 

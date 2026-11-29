@@ -407,20 +407,24 @@ Seules ces routes ne demandent pas de JWT (un test unitaire le vérifie) :
 ### Identifiants bancaires et sauvegardes
 
 Les identifiants de vos banques ne sont pas dans la base de données : woob les garde dans
-`data/woob`, **en clair**.
+`data/woob`, **en clair** tant que leur
+[chiffrement](#chiffrement-des-identifiants-bancaires) n'est pas activé. Les sessions de
+woob y restent en clair dans tous les cas.
 
 | Fichier | Contenu |
 |---|---|
 | `data/woob/.config/woob/backends` | Identifiant et mot de passe de chaque banque connectée |
 | `data/woob/.local/share/woob/` | Sessions de woob : cookies, jetons d'appareil de confiance obtenus après une validation en deux étapes |
 
-**Une copie de `data/woob` est donc une copie de vos identifiants bancaires** : une
-sauvegarde, un instantané du volume, une image du disque ou un disque volé.
+**Sans clé de chiffrement, une copie de `data/woob` est donc une copie de vos identifiants
+bancaires** : une sauvegarde, un instantané du volume, une image du disque ou un disque
+volé. Avec la clé, la copie contient encore les sessions de woob.
 
 | Protection | Protège de | Ne protège pas de |
 |---|---|---|
 | Fichier lisible par son seul propriétaire (`chmod 600`) | Les autres comptes du serveur | `root` sur l'hôte, toute copie du volume |
 | Identifiants jamais sur la ligne de commande | Les autres processus du conteneur (`ps`) | La lecture du fichier lui-même |
+| [Clé de chiffrement](#chiffrement-des-identifiants-bancaires) hors de `data/` | Toute copie du volume, pour les identifiants | Les sessions de woob, du code exécuté dans le conteneur |
 
 Pour sauvegarder sans exposer ces identifiants, au choix :
 
@@ -431,9 +435,7 @@ Pour sauvegarder sans exposer ces identifiants, au choix :
   dans la base).
 
 La sauvegarde du portail (**Administration → Sauvegarde**) ne contient **aucun identifiant
-bancaire** : elle n'exporte que des données de la base. Le chiffrement de ces identifiants
-sur le disque est suivi dans le ticket
-[#532](https://github.com/ltoinel/Carbure/issues/532).
+bancaire** : elle n'exporte que des données de la base.
 
 ## Recommandations de déploiement
 
