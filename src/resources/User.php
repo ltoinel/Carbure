@@ -154,13 +154,19 @@ final class User {
     /**
      * Sign out the browser: the session cookie of the portal is removed. Public: a session
      * already expired or revoked is signed out too. The clients that keep their token
-     * (mobile apps, API clients) just forget it.
+     * (mobile apps, API clients) just forget it. With the cookie, the request must come
+     * from the portal itself, as every write (SessionCookie::originAllowed()).
      *
      * @return array{signed_out: bool} Always true
+     * @throws Error If the request with the cookie comes from another site (403)
      */
     #[ApiRoute('/user/logout', method: 'POST', public: true, changes: [])]
     public static function logout(): array
     {
+        if (SessionCookie::token() !== null && !SessionCookie::originAllowed()) {
+            Logger::warn("Sign-out refused: request from another site or origin");
+            throw new Error("Forbidden - Request from another site", 403);
+        }
         SessionCookie::clear();
         return ['signed_out' => true];
     }

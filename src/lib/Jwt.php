@@ -181,8 +181,8 @@ final class Jwt {
             return null;
         }
         
-        // Extract token from "Bearer <token>"
-        if (preg_match('/Bearer\s+(.+)/', $authHeader, $matches)) {
+        // Extract token from "Bearer <token>" (scheme case-insensitive, RFC 6750)
+        if (preg_match('/^\s*Bearer\s+(\S+)/i', $authHeader, $matches)) {
             return $matches[1];
         }
         
@@ -191,16 +191,27 @@ final class Jwt {
     }
 
     /**
+     * Whether the Authorization header of the request uses the Bearer scheme (any case).
+     *
+     * @return bool
+     */
+    private static function bearerHeader(): bool
+    {
+        return preg_match('/^\s*Bearer\s/i', (string)Webservice::getHeader('Authorization')) === 1;
+    }
+
+    /**
      * JWT of the request: the Authorization header (mobile apps, API clients), else the
      * session cookie of the portal, refused for a write that does not come from the portal
-     * itself (request forged by another site).
+     * itself (request forged by another site). With the cookie, only a Bearer header comes
+     * first: another scheme (Basic of a reverse proxy) is not a session of Carbure.
      *
      * @return string|null The token, null if there is none
      */
     private static function requestToken(): ?string
     {
         $token = self::getTokenFromHeader();
-        if ($token !== null && $token !== '') {
+        if ($token !== null && $token !== '' && (SessionCookie::token() === null || self::bearerHeader())) {
             self::$viaCookie = false;
             return $token;
         }
@@ -300,7 +311,9 @@ final class Jwt {
             return null;
         }
         $now = time();
-        Db::execute("UPDATE users SET tokens_valid_after = GREATEST(COALESCE(tokens_valid_after, 0), ?) WHERE id = ?", "ii", $now, $userId);
+        // At least one second after the previous revocation: a token issued just after it
+        // (iat = revocation + 1, see createJwt()) is closed by a second one of the same second
+        Db::execute("UPDATE users SET tokens_valid_after = GREATEST(COALESCE(tokens_valid_after + 1, 0), ?) WHERE id = ?", "ii", $now, $userId);
         self::forget();
         $row = Db::queryOne("SELECT tokens_valid_after FROM users WHERE id = ?", "i", $userId);
         return $row === null ? $now : (int)$row['tokens_valid_after'];

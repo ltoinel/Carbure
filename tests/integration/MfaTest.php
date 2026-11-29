@@ -160,6 +160,27 @@ class MfaTest extends DatabaseTestCase
         $this->assertSame(2, Mfa::login($challenge['mfa_token'], Totp::code($secret, time()))['sub']);
     }
 
+    public function testARevocationClosesThePendingChallenge()
+    {
+        $secret = $this->enroll(self::USER);
+        $challenge = User::login('user', 'userpass', null, true);
+
+        // Password changed (or "sign out everywhere") before the code is given
+        $this->loginAs(self::ADMIN);
+        User::signOutEverywhere(self::USER);
+        unset($_SERVER['HTTP_AUTHORIZATION']);
+        try {
+            Mfa::login($challenge['mfa_token'], Totp::code($secret, time()));
+            $this->fail('Challenge accepted');
+        } catch (Error $e) {
+            $this->assertSame(403, $e->getCode());
+        }
+
+        // A login started after the revocation, even within the same second, goes through
+        $next = User::login('user', 'userpass', null, true);
+        $this->assertSame(self::USER, Mfa::login($next['mfa_token'], Totp::code($secret, time()))['sub']);
+    }
+
     public function testWrongCodesLockTheAccount()
     {
         $this->enforce();

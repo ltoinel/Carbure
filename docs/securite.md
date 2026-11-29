@@ -12,15 +12,17 @@ icon: material/shield-lock-outline
 
 - `POST /user/login` vérifie le mot de passe et renvoie un **JWT HS256** signé avec
   `jwtsecret`, valable **30 jours** (`sub` = identifiant de l'utilisateur).
-- Les autres routes exigent `Authorization: Bearer <token>` ; la signature est comparée
-  en temps constant et l'expiration est contrôlée.
+- Les autres routes exigent `Authorization: Bearer <token>` (schéma `Bearer` insensible
+  à la casse, RFC 6750) ; la signature est comparée en temps constant et l'expiration est
+  contrôlée.
 - **Session du portail dans un cookie `HttpOnly`** : le portail se connecte avec
   `cookie: true` ; l'API pose alors le JWT dans le cookie `carbure_session` (`HttpOnly`,
   `SameSite=Strict`, `Secure` en HTTPS, chemin `/api`, expiration du jeton) et ne le met pas
   dans la réponse. Les scripts de la page ne le voient jamais : une faille XSS ne peut pas
   le voler. Les applications mobiles, le serveur MCP et les clients de l'API gardent
   l'en-tête `Authorization`, prioritaire sur le cookie ; le serveur MCP n'accepte pas le
-  cookie.
+  cookie. Seul un en-tête `Bearer` passe avant le cookie : un autre schéma (`Basic` ajouté
+  par un proxy inverse) est ignoré quand le cookie est présent.
     - **Requêtes forgées (CSRF)** : en plus de `SameSite=Strict`, une écriture (`POST`,
       `PUT`, `DELETE`) authentifiée par le cookie doit venir du portail lui-même :
       `Sec-Fetch-Site: same-origin`, ou à défaut un en-tête `Origin` égal à l'hôte du
@@ -30,7 +32,8 @@ icon: material/shield-lock-outline
       mise à jour de woob), et `SameSite=Strict` laisse passer un site du même domaine
       (une autre application du NAS).
     - **Déconnexion** : `POST /user/logout` supprime le cookie (route publique, pour une
-      session déjà expirée aussi). Après un changement de mot de passe ou « se déconnecter
+      session déjà expirée aussi). Avec le cookie, elle passe le même contrôle d'origine
+      que les écritures (sinon `403`) : un autre site ne peut pas déconnecter le portail. Après un changement de mot de passe ou « se déconnecter
       partout », le portail reçoit son nouveau cookie au lieu d'un jeton.
     - **Migration** : un portail connecté par une version précédente (jeton dans le
       stockage du navigateur) efface ce jeton et repasse une fois par l'écran de connexion.
@@ -44,12 +47,23 @@ icon: material/shield-lock-outline
     | « Se déconnecter partout » (`DELETE /user/sessions`) | Toutes celles de l'utilisateur ; un administrateur peut le faire pour un autre compte |
     | Utilisateur supprimé | Toutes les siennes |
 
+    Deux révocations dans la même seconde ferment aussi la session ouverte entre les
+    deux (chaque révocation avance d'au moins une seconde). Un **défi de double
+    authentification** en attente (mot de passe déjà donné) est refusé après une
+    révocation survenue depuis : la connexion doit reprendre au mot de passe.
+
     Le **blocage après 5 échecs** ne ferme aucune session : n'importe qui pourrait sinon
     déconnecter un membre du foyer en se trompant de mot de passe à sa place. Le retrait
     du rôle administrateur est effectif aussitôt (le rôle est relu en base à chaque route
-    réservée). Les jetons d'accès MCP (`cbt_…`) ne sont pas des sessions : ils se révoquent
-    un par un. Pour fermer **toutes** les sessions du foyer d'un coup, renouvelez
+    réservée). Pour fermer **toutes** les sessions du foyer d'un coup, renouvelez
     `jwtsecret`.
+
+    **Jetons d'accès MCP et jetons OAuth** (choix assumé) : ce ne sont pas des sessions,
+    et ni un changement de mot de passe ni « se déconnecter partout » ne les révoquent.
+    Chacun est créé délibérément pour un agent (jeton `cbt_…` de l'onglet **Agent**, ou
+    autorisation OAuth donnée depuis le portail connecté) et se révoque un par un depuis
+    l'onglet **Agent** ; un agent ne doit pas perdre son accès parce que son propriétaire
+    a changé de mot de passe. Après une compromission du compte, révoquez-les aussi.
 - Les mots de passe sont hachés avec `password_hash()` (bcrypt). Les anciens hachages
   SHA-256 salés sont vérifiés une dernière fois puis remplacés à la connexion.
 

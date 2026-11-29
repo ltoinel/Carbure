@@ -61,6 +61,18 @@ class JwtTest extends TestCase
         $this->assertEqualsWithDelta(time(), Jwt::createJwt(7, time() - 60)['iat'], 1);
     }
 
+    public function testTheBearerSchemeIsCaseInsensitive()
+    {
+        $token = Jwt::createJwt(42)['token'];
+        foreach (['Bearer', 'bearer', 'BEARER', 'bEaReR'] as $scheme) {
+            $_SERVER['HTTP_AUTHORIZATION'] = "$scheme $token";
+            $this->assertSame($token, Jwt::getTokenFromHeader(), $scheme);
+        }
+        // A bare token is still accepted
+        $_SERVER['HTTP_AUTHORIZATION'] = $token;
+        $this->assertSame($token, Jwt::getTokenFromHeader());
+    }
+
     public function testMissingHeader()
     {
         $this->assertFalse(Jwt::checkAuthorization());

@@ -16,6 +16,15 @@ class MfaChallengeTest extends TestCase
         $this->assertNotSame($challenge['token'], MfaChallenge::create(42, 1_700_000_000)['token']);
     }
 
+    public function testIssuedAfterTheLastRevocation()
+    {
+        $this->assertSame(1_700_000_000, MfaChallenge::issuedAt(MfaChallenge::create(42, 1_700_000_000)['token'], 1_700_000_000));
+        // Same second as the revocation, or a clock behind it: still issued after it
+        $this->assertSame(1_700_000_061, MfaChallenge::issuedAt(MfaChallenge::create(42, 1_700_000_000, 1_700_000_060)['token'], 1_700_000_000));
+        $this->assertSame(1_700_000_000, MfaChallenge::issuedAt(MfaChallenge::create(42, 1_700_000_000, 1_699_999_000)['token'], 1_700_000_000));
+        $this->assertNull(MfaChallenge::issuedAt('forged.token'));
+    }
+
     public function testExpiresAfterFiveMinutes()
     {
         $challenge = MfaChallenge::create(42, 1_700_000_000);

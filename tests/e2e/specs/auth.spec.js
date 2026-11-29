@@ -57,6 +57,10 @@ test('a write with the session cookie from another site is refused', async ({ ad
         expect((await forged.post('/api/category', { data: { name: 'Forged' }, headers: { 'Sec-Fetch-Site': 'cross-site' } })).status()).toBe(401);
         // A GET that acts, from a site on the same domain (#560)
         expect((await forged.get('/api/user/me', { headers: { 'Sec-Fetch-Site': 'same-site' } })).status()).toBe(401);
+        // Sign-out forged by another site (#566)
+        expect((await forged.post('/api/user/logout', { headers: { 'Sec-Fetch-Site': 'cross-site' } })).status()).toBe(403);
+        // A Basic header added by a reverse proxy does not hide the cookie (#566)
+        expect((await forged.get('/api/user/me', { headers: { Authorization: 'Basic bmFzOnNlY3JldA==' } })).status()).toBe(200);
     } finally {
         await forged.dispose();
     }

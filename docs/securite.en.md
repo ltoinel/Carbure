@@ -12,14 +12,17 @@ icon: material/shield-lock-outline
 
 - `POST /user/login` checks the password and returns an **HS256 JWT** signed with
   `jwtsecret`, valid for **30 days** (`sub` = user ID).
-- The other routes require `Authorization: Bearer <token>`; the signature is compared
-  in constant time and the expiration is checked.
+- The other routes require `Authorization: Bearer <token>` (the `Bearer` scheme is
+  case-insensitive, RFC 6750); the signature is compared in constant time and the
+  expiration is checked.
 - **Portal session in an `HttpOnly` cookie**: the portal logs in with `cookie: true`; the
   API then sets the JWT in the `carbure_session` cookie (`HttpOnly`, `SameSite=Strict`,
   `Secure` over HTTPS, path `/api`, expiration of the token) and leaves it out of the
   response. The scripts of the page never see it: an XSS flaw cannot steal it. The mobile
   apps, the MCP server and the API clients keep the `Authorization` header, which takes
-  precedence over the cookie; the MCP server does not accept the cookie.
+  precedence over the cookie; the MCP server does not accept the cookie. Only a `Bearer`
+  header comes before the cookie: another scheme (`Basic` added by a reverse proxy) is
+  ignored when the cookie is present.
     - **Forged requests (CSRF)**: on top of `SameSite=Strict`, a write (`POST`, `PUT`,
       `DELETE`) authenticated by the cookie must come from the portal itself:
       `Sec-Fetch-Site: same-origin`, or else an `Origin` header equal to the host of the
@@ -29,7 +32,8 @@ icon: material/shield-lock-outline
       and `SameSite=Strict` lets a site of the same domain through (another application
       of the NAS).
     - **Sign-out**: `POST /user/logout` removes the cookie (public route, also for an
-      expired session). After a password change or "sign out everywhere", the portal gets
+      expired session). With the cookie, it goes through the same origin check as the
+      writes (otherwise `403`): another site cannot sign the portal out. After a password change or "sign out everywhere", the portal gets
       its new cookie instead of a token.
     - **Migration**: a portal signed in by a previous version (token in the browser
       storage) erases that token and goes through the login screen once.
@@ -43,11 +47,22 @@ icon: material/shield-lock-outline
     | "Sign out everywhere" (`DELETE /user/sessions`) | All those of the user; an administrator can do it for another account |
     | User deleted | All of theirs |
 
+    Two revocations within the same second also close the session opened between them
+    (each revocation moves forward by at least one second). A pending **two-factor
+    challenge** (password already given) is refused after a revocation that happened since:
+    the sign-in must start again from the password.
+
     The **lockout after 5 failures** closes no session: anyone could otherwise sign a
     household member out by mistyping their password for them. Removing the administrator
     role takes effect at once (the role is read from the database on each restricted
-    route). MCP access tokens (`cbt_…`) are not sessions: they are revoked one by one. To
-    close **all** the sessions of the household at once, renew `jwtsecret`.
+    route). To close **all** the sessions of the household at once, renew `jwtsecret`.
+
+    **MCP access tokens and OAuth tokens** (design choice): they are not sessions, and
+    neither a password change nor "sign out everywhere" revokes them. Each one is created
+    on purpose for an agent (`cbt_…` token of the **Agent** tab, or OAuth authorization
+    given from the signed-in portal) and is revoked one by one from the **Agent** tab; an
+    agent must not lose its access because its owner changed their password. After an
+    account compromise, revoke them too.
 - Passwords are hashed with `password_hash()` (bcrypt). Legacy salted SHA-256
   hashes are verified one last time, then replaced at sign-in.
 

@@ -293,7 +293,7 @@ final class Mfa {
      */
     private static function challenge(array $user, ?array $state): array
     {
-        $challenge = MfaChallenge::create((int)$user['id']);
+        $challenge = MfaChallenge::create((int)$user['id'], null, isset($user['tokens_valid_after']) ? (int)$user['tokens_valid_after'] : null);
         $result = ['mfa' => $state !== null ? 'verify' : 'enroll', 'mfa_token' => $challenge['token'], 'exp' => $challenge['exp']];
         if ($state === null) {
             // A new secret at each challenge, never the one of a registration already
@@ -333,17 +333,20 @@ final class Mfa {
     }
 
     /**
-     * The user of a challenge.
+     * The user of a challenge, unless his sessions were revoked since it was issued
+     * (password change, "sign out everywhere": the login must start again).
      *
      * @param string $token The challenge
      * @return array<string, mixed> The user row
-     * @throws Error If the challenge is not valid or expired (403)
+     * @throws Error If the challenge is not valid, expired or revoked (403)
      */
     private static function challengedUser(string $token): array
     {
         $userId = MfaChallenge::userId($token);
         $user = $userId === null ? null : Db::queryOne("SELECT * FROM users WHERE id = ?", "i", $userId);
-        if ($user === null || !self::available()) {
+        $revoked = $user !== null && isset($user['tokens_valid_after'])
+            && (int)MfaChallenge::issuedAt($token) <= (int)$user['tokens_valid_after'];
+        if ($user === null || $revoked || !self::available()) {
             throw new ApiError("The login has expired: log in again", 403, 'mfa_login_expired');
         }
         return $user;

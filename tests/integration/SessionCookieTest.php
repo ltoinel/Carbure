@@ -196,6 +196,7 @@ class SessionCookieTest extends DatabaseTestCase
     public function testLogoutRemovesTheCookie()
     {
         $this->portalLogin('user', 'userpass');
+        $_SERVER['HTTP_SEC_FETCH_SITE'] = 'same-origin';
         $this->assertSame(['signed_out' => true], json_decode($this->callRoute('POST', '/user/logout'), true));
         $this->assertSame('', SessionCookie::sent());
 
@@ -204,6 +205,53 @@ class SessionCookieTest extends DatabaseTestCase
         SessionCookie::reset();
         $this->assertSame(['signed_out' => true], json_decode($this->callRoute('POST', '/user/logout'), true));
         $this->assertSame('', SessionCookie::sent());
+    }
+
+    public function testLogoutFromAnotherSiteIsRefused()
+    {
+        $this->portalLogin('user', 'userpass');
+        foreach (['cross-site', 'same-site', 'none'] as $site) {
+            $_SERVER['HTTP_SEC_FETCH_SITE'] = $site;
+            $this->assertSame(403, $this->httpStatus('POST', '/user/logout'), $site);
+            $this->assertNull(SessionCookie::sent(), $site);
+        }
+        // No sign of the origin, or another one
+        unset($_SERVER['HTTP_SEC_FETCH_SITE']);
+        $this->assertSame(403, $this->httpStatus('POST', '/user/logout'));
+        $_SERVER['HTTP_HOST'] = 'carbure.home';
+        $_SERVER['HTTP_ORIGIN'] = 'https://evil.example';
+        $this->assertSame(403, $this->httpStatus('POST', '/user/logout'));
+        $_SERVER['HTTP_ORIGIN'] = 'https://carbure.home';
+        $this->assertSame(200, $this->httpStatus('POST', '/user/logout'));
+        $this->assertSame('', SessionCookie::sent());
+        unset($_SERVER['HTTP_ORIGIN']);
+
+        // The clients without the cookie (mobile apps) send no origin
+        $_COOKIE = [];
+        SessionCookie::reset();
+        $this->assertSame(200, $this->httpStatus('POST', '/user/logout'));
+    }
+
+    public function testABasicHeaderDoesNotHideTheCookie()
+    {
+        $this->portalLogin('user', 'userpass');
+        // Added by a reverse proxy in front of Carbure
+        $_SERVER['HTTP_AUTHORIZATION'] = 'Basic ' . base64_encode('nas:secret');
+        $me = json_decode($this->callRoute('GET', '/user/me'), true);
+        $this->assertSame('user', $me['username']);
+        $this->assertTrue(Jwt::viaCookie());
+
+        // Without the cookie, the header is still the token (refused)
+        $_COOKIE = [];
+        $this->assertSame(401, $this->httpStatus('GET', '/user/me'));
+
+        // A bearer token, in any case, still comes before the cookie
+        $this->portalLogin('user', 'userpass');
+        $_SERVER['HTTP_AUTHORIZATION'] = 'bearer ' . Jwt::createJwt(self::ADMIN)['token'];
+        $me = json_decode($this->callRoute('GET', '/user/me'), true);
+        $this->assertSame('admin', $me['username']);
+        $this->assertFalse(Jwt::viaCookie());
+        unset($_SERVER['HTTP_AUTHORIZATION']);
     }
 
     public function testTheSecondFactorAlsoGivesTheCookie()

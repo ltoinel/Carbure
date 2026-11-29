@@ -28,14 +28,21 @@ final class MfaChallenge {
      *
      * @param int      $userId The user
      * @param int|null $now    Unix time (now by default; tests)
+     * @param int|null $after  Time of the last revocation of the sessions of the user
+     *                         (users.tokens_valid_after): the challenge is issued after it,
+     *                         even within the same second (as Jwt::createJwt())
      * @return array{token: string, exp: int} The token and its expiry (Unix time)
      */
-    public static function create(int $userId, ?int $now = null): array
+    public static function create(int $userId, ?int $now = null, ?int $after = null): array
     {
-        $exp = ($now ?? time()) + self::LIFETIME;
+        $now ??= time();
+        $exp = $now + self::LIFETIME;
         $payload = self::encode(json_encode([
             'sub' => $userId,
             'exp' => $exp,
+            // A revocation of the sessions after it (password change, "sign out
+            // everywhere") also closes the login it starts
+            'iat' => max($now, $after === null ? 0 : $after + 1),
             'pur' => self::PURPOSE,
             // Two challenges of the same second differ
             'jti' => bin2hex(random_bytes(8)),
@@ -52,6 +59,34 @@ final class MfaChallenge {
      */
     public static function userId(string $token, ?int $now = null): ?int
     {
+        $data = self::payload($token, $now);
+        return $data === null ? null : (int)$data['sub'];
+    }
+
+    /**
+     * Time a valid challenge was issued: a challenge issued up to a revocation of the
+     * sessions of its user (users.tokens_valid_after) is refused. 0 for a challenge issued
+     * before this field existed.
+     *
+     * @param string   $token The challenge
+     * @param int|null $now   Unix time (now by default; tests)
+     * @return int|null The time (Unix), null if the challenge is not valid
+     */
+    public static function issuedAt(string $token, ?int $now = null): ?int
+    {
+        $data = self::payload($token, $now);
+        return $data === null ? null : (int)($data['iat'] ?? 0);
+    }
+
+    /**
+     * Payload of a challenge, if it is valid: signed for this purpose, not expired.
+     *
+     * @param string   $token The challenge
+     * @param int|null $now   Unix time (now by default; tests)
+     * @return array<string, mixed>|null The payload, null if the challenge is not valid
+     */
+    private static function payload(string $token, ?int $now): ?array
+    {
         $parts = explode('.', $token);
         if (count($parts) !== 2 || !hash_equals(self::encode(self::sign($parts[0])), $parts[1])) {
             return null;
@@ -60,7 +95,7 @@ final class MfaChallenge {
         if (!is_array($data) || ($data['pur'] ?? null) !== self::PURPOSE || !isset($data['sub'], $data['exp'])) {
             return null;
         }
-        return (int)$data['exp'] > ($now ?? time()) ? (int)$data['sub'] : null;
+        return (int)$data['exp'] > ($now ?? time()) ? $data : null;
     }
 
     /**

@@ -58,6 +58,28 @@ class SessionTest extends DatabaseTestCase
         $this->assertTrue($this->accepted($this->session('user', 'new-password')));
     }
 
+    public function testTwoRevocationsInTheSameSecond()
+    {
+        // The token given back by the first revocation (iat = revocation + 1) is closed by
+        // a second one, even within the same second
+        $this->session('user', 'userpass');
+        $first = json_decode($this->callRoute('DELETE', '/user/sessions'), true)['session']['token'];
+        $_SERVER['HTTP_AUTHORIZATION'] = "Bearer $first";
+        $second = json_decode($this->callRoute('DELETE', '/user/sessions'), true)['session']['token'];
+
+        $this->assertFalse($this->accepted($first));
+        $this->assertTrue($this->accepted($second));
+        $this->assertTrue($this->accepted($this->session('user', 'userpass')));
+
+        // Deterministic: a revocation recorded ahead of the clock (same second, or a clock
+        // behind the database), then a session issued after it, then a new revocation
+        Db::execute("UPDATE users SET tokens_valid_after = ? WHERE id = ?", "ii", time() + 60, self::USER);
+        $kept = $this->session('user', 'userpass');
+        $this->assertTrue($this->accepted($kept));
+        $this->callRoute('DELETE', '/user/sessions');
+        $this->assertFalse($this->accepted($kept));
+    }
+
     public function testAProfileChangeWithoutPasswordKeepsTheSessions()
     {
         $token = $this->session('user', 'userpass');

@@ -33,7 +33,11 @@ keeps track of what was done).
       start (the code works before it: nothing is revoked until then). Release notes: a
       password change now signs the other devices out; a mobile app older than the one
       that reads `session` in the answer of `PUT /user` goes back to its login screen after
-      changing its own password.
+      changing its own password. Follow-ups (#566): a pending two-factor challenge is also
+      closed by a revocation (a challenge issued by the previous version, at most 5 minutes
+      old at the upgrade, is refused if the user ever revoked his sessions: log in again);
+      `POST /user/logout` with the cookie is refused (403) from another site; MCP and OAuth
+      tokens are still not revoked by a password change (documented design choice).
 
 - [ ] **Release notes of the MCP token in the URL (#536, #537)**: `?token=` on `/api/mcp`
       is refused after the upgrade (setting off by default): an agent configured with it
