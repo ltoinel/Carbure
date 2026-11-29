@@ -339,7 +339,7 @@ test('a refused move puts the rules back in their order', async ({ adminPage: pa
     await expect(summaries(page)).toHaveText(['SUPERMARCHE', 'RESTAURANT', 'LOYER', 'SALAIRE']);
 });
 
-test('two rules with the same keyword, one with an amount: moved first, PAYPAL of 10 € goes to Spotify', async ({ adminPage: page, api }) => {
+test('two rules with the same keyword, one with an amount: placed first, PAYPAL of 10 € goes to Spotify', async ({ adminPage: page, api }) => {
     // Two PayPal payments of the month, uncategorized, and a Spotify category
     const now = new Date();
     const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
@@ -358,7 +358,7 @@ test('two rules with the same keyword, one with an amount: moved first, PAYPAL o
     await modal.getByRole('button', { name: tr('save') }).click();
     await expect(page.locator('.toast')).toHaveText(tr('ruleSavedApplied', { count: 2 }));
 
-    // PAYPAL of 10 €: Spotify, added after the rule without amount, which still wins
+    // PAYPAL of 10 €: Spotify, added after the rule without amount but placed before it
     await page.getByRole('button', { name: tr('addRuleTitle') }).click();
     modal = page.getByRole('dialog', { name: tr('addRuleTitle') });
     await condition(modal, 1).getByLabel(tr('ruleConditionValue')).fill('PAYPAL');
@@ -368,7 +368,7 @@ test('two rules with the same keyword, one with an amount: moved first, PAYPAL o
     await pickCategory(modal, 'Spotify');
     await expect(modal.locator('.rule-count')).toContainText(tr('rulePreview', { count: 1, categorized: 0 }));
     await modal.getByRole('button', { name: tr('save') }).click();
-    await expect(page.locator('.toast')).toHaveText(tr('ruleSavedApplied', { count: 0 }));
+    await expect(page.locator('.toast')).toHaveText(tr('ruleSavedApplied', { count: 1 }));
 
     // Listed compactly with its amount, readable at rest and on hover
     const withAmount = rule(page, `PAYPAL · ${euros(10)}`, 'Spotify');
@@ -376,12 +376,9 @@ test('two rules with the same keyword, one with an amount: moved first, PAYPAL o
     await expect(rule(page, 'PAYPAL', 'Alimentation')).toBeVisible();
     expect(await contrastProblems(page, tr('tabRules'))).toEqual([]);
 
-    // Moved before the rule without amount, then the rules applied again: Spotify wins
-    const up = page.getByRole('button', { name: tr('ruleMoveUpOf', { rule: `PAYPAL · ${euros(10)}` }) });
-    await up.click();
-    await expect(summaries(page).nth(4)).toHaveText(`PAYPAL · ${euros(10)}`);
-    await applyRules(page, 'applyRulesHelp');
-    await expect(page.locator('.toast')).toHaveText(tr('rulesApplied', { count: 1 }));
+    // Placed before the rule without amount, and applied at once: Spotify wins
+    const order = await summaries(page).allTextContents();
+    expect(order.indexOf(`PAYPAL · ${euros(10)}`)).toBeLessThan(order.indexOf('PAYPAL'));
 
     const spotify = (await (await api.get('/api/category')).json()).find(c => c.name === 'Spotify');
     const category = await categories(api);

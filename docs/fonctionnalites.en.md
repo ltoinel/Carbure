@@ -329,8 +329,10 @@ keyword receives the category ("CARREFOUR" → Supermarket).
   "label contains AMAZON, amount > 50, debit" → Equipment.
 - **Order of the rules**: when several rules match a transaction, **the first one in the
   order wins**. The order is changed in the Rules tab (move up and move down arrows, with
-  the keyboard as with the mouse); a new rule is placed at the end. Two rules can thus share
-  a keyword: "PAYPAL · 10.00" → Spotify placed before "PAYPAL" → Shopping. The existing
+  the keyboard as with the mouse); a new rule goes at the end, except a simple rule with an amount
+  (keyword + amount), placed before the first rule without an amount. Two rules can
+  thus share a keyword: "PAYPAL · 10.00" → Spotify, added after "PAYPAL" → Shopping, still
+  goes before it. The existing
   rules keep the order of before version 1.14.0 (those with an amount first, then in the
   order they were created).
 - A rule can be **disabled** without deleting it: it no longer categorizes anything, the

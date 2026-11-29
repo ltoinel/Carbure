@@ -334,9 +334,10 @@ courante est une règle simple, un **mot-clé** : toute transaction dont le libe
   Exemple : « libellé contient AMAZON, montant > 50, débit » → Équipement.
 - **Ordre des règles** : quand plusieurs règles reconnaissent une transaction, **la première
   dans l'ordre l'emporte**. L'ordre se change dans l'onglet Règles (flèches monter et
-  descendre, au clavier comme à la souris) ; une nouvelle règle est placée à la fin. Deux
-  règles peuvent ainsi partager un mot-clé : « PAYPAL · 10,00 € » → Spotify placée avant
-  « PAYPAL » → Shopping. Les règles existantes gardent l'ordre d'avant la version 1.14.0
+  descendre, au clavier comme à la souris) ; une nouvelle règle se place à la fin, sauf une règle simple avec
+  un montant (mot-clé + montant), placée avant la première règle sans montant. Deux
+  règles peuvent ainsi partager un mot-clé : « PAYPAL · 10,00 € » → Spotify, ajoutée après
+  « PAYPAL » → Shopping, se place tout de même avant elle. Les règles existantes gardent l'ordre d'avant la version 1.14.0
   (celles avec un montant d'abord, puis dans l'ordre de leur création).
 - Une règle peut être **désactivée** sans être supprimée : elle ne catégorise plus rien,
   les transactions gardent leur catégorie.

@@ -1294,7 +1294,8 @@ The rules in their order: `id`, `position`, `category`, `category_name`, `notify
 #### `POST /rule`, `PUT /rule`, `DELETE /rule?id=` — administrator { #post-rule-put-rule-delete-ruleid-administrateur }
 
 `category`, `conditions` and, optional, `match` (`all` by default), `notify`, `enabled`
-(`false`: the rule is kept but never applied): adds a rule, placed after the others. `PUT`
+(`false`: the rule is kept but never applied): adds a rule, placed after the others; a simple rule with an amount (`label`
+`contains` + `amount` `=`, nothing else) goes before the first rule without an amount. `PUT`
 also takes `id` and keeps the place of the rule; a missing `match`, `notify` or `enabled`
 is left unchanged. The rule is applied at once to the history where it is the first one
 to match (`applied`: recategorized transactions), with the same limits as

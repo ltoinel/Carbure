@@ -1303,7 +1303,8 @@ Les règles dans leur ordre : `id`, `position`, `category`, `category_name`, `no
 
 `category`, `conditions` et, facultatifs, `match` (`all` par défaut), `notify`, `enabled`
 (`false` : la règle est gardée mais jamais appliquée) : ajoute une règle, placée après les
-autres. `PUT` prend aussi `id` et conserve la place de la règle ; `match`, `notify` et
+autres ; une règle simple avec un montant (`label` `contains` + `amount` `=`, rien
+d'autre) se place avant la première règle sans montant. `PUT` prend aussi `id` et conserve la place de la règle ; `match`, `notify` et
 `enabled` absents y sont inchangés. La règle est aussitôt appliquée à l'historique là où
 elle est la première à correspondre (`applied` : transactions recatégorisées), avec les
 mêmes limites que `POST /category/keyword/apply`. Erreurs : `400` (`rule_conditions_empty`,
