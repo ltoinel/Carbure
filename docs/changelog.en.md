@@ -16,6 +16,85 @@ them from the banner of the portal or with `php tools/migrate.php`. On YunoHost,
 upgrade of the package takes care of them (see
 [YunoHost](yunohost.md#mettre-a-jour-carbure)). Back up the database before every upgrade.
 
+## 1.13.0 — November 23, 2026 { #1130-23-novembre-2026 }
+
+**Features**
+
+- Free **comment** on a transaction and **note** on a budget.
+- **Insights**: the cards are reordered by drag and drop; a negative insight shows its
+  minus sign.
+- **Trends**: custom charts and comparison of categories.
+- **Categories**: a category can be marked **without budget** (it moves to the *Not
+  budgeted and off-budget* section, without overspending); a sub-category is added from
+  the row of its parent; the category picker shows first the categories of the direction
+  of the transaction (expense or income).
+- **Change the category** of the selected transactions, or of a transaction from the
+  Budget tab, which also lists the uncategorized transactions.
+- **Import of a statement**: the account of the imported transactions is chosen in the
+  preview.
+- The bar of the recurring transactions folds, like the selection bar.
+- **Purge** of the household data from **Administration → Purge**, from the local network
+  only (see [Purge](portail.md#purge-menu-administration)).
+- **AI agent (MCP)**: analysis tools by month, recurring series, duplicates and one-off
+  transactions.
+- **Docker**: at the first start, the official keyring of the woob repository is trusted
+  automatically when it matches the fingerprint known to Carbure; another keyring still
+  has to be trusted by hand in the Accounts tab.
+
+**Fixes**
+
+- A refund larger than the spending is no longer counted as an overspending.
+- The budget of a parent category shows the transactions put directly on it.
+- **Synchronization**: the `woob_relabel` setting (off by default, see
+  [`[woob]`](configuration.md#woob)) replaces a transaction whose woob module fixed the
+  label, instead of saving it a second time.
+- The demonstration data is reloaded every day and ends with the current month.
+- **Accessibility**: the accessible name of the controls includes their visible text.
+
+**Security**: the Docker image is rebuilt on PHP 8.5.13 for the Alpine fixes.
+
+**When upgrading**
+
+- Three migrations: `2026-11-06_budget_note`, `2026-11-07_insight_position` and
+  `2026-11-19_transaction_comment`.
+
+## 1.12.0 — November 1, 2026 { #1120-1er-novembre-2026 }
+
+**Features**
+
+- **Split** a transaction across several categories.
+- **Manual accounts** and **transactions entered by hand**, on a manual or synchronized
+  account; the synchronized and the manual accounts each have their block, and the **+**
+  of the synchronized accounts replaces *Connect a bank*.
+- **Tags** to follow the cost of a project: list and summary of a tag, a tag chosen by
+  typing it with autocompletion (see [Tags](portail.md#tags)).
+- **Advanced search** of the transactions by amount, kind, categories, accounts and
+  period; the active filters are shown below the search bar.
+- **Transactions**: lighter view with a search bar and a strip of the recurring ones;
+  delete and select all the transactions shown; the **counted date** of a transaction
+  can be changed so that it counts in the previous or the next month.
+- **Insights**: the main ones are enabled by default, the others are added with the **+**
+  button; an **alert** warns when an insight crosses a threshold (alerts included in the
+  backups).
+- **Rules**: a category chosen by hand is never overwritten; optional amount on a rule.
+- **Budget**: copying the previous budget is offered only when the month has none.
+- **AI agent (MCP)**: propose an insight from a need in natural language.
+- **Docker**: `SYNC_INTERVAL` is declared in the image.
+
+**Fixes**
+
+- Transactions tab fitted to a phone: compact figures and a single scroll.
+- The payments of the bank stay counted in the insights once a transaction is split; a
+  split allocates the whole amount of the transaction.
+- The sub-budgets are fetched again at each load of the budgets.
+- The health checks of the API are logged at debug level.
+
+**When upgrading**
+
+- Seven migrations: `2026-10-30_transaction_split`, `2026-10-31_tags`,
+  `2026-11-01_insight_enabled`, `2026-11-02_category_source`, `2026-11-03_insight_alert`,
+  `2026-11-04_insight_largest_expense` and `2026-11-05_rule_amount`.
+
 ## 1.11.0 — October 27, 2026 { #1110-27-octobre-2026 }
 
 **Features**

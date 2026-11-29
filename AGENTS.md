@@ -198,6 +198,9 @@ git config core.hooksPath .githooks   # pre-commit lint, pre-push unit tests
   where the work comes from (`from #329`).
 - Label the PR with its kind (`enhancement`, `bug`, `security`, `documentation`,
   `dependencies`): `.github/release.yml` groups the release notes by label.
+- Every release adds its version to the changelog of the documentation, `docs/changelog.md`
+  and `docs/changelog.en.md` (newest first: features, fixes, security, what to do when
+  upgrading with the migrations), in a `docs` PR of its own.
 
 ## Definition of done
 

@@ -17,6 +17,85 @@ appliquez-les depuis le bandeau du portail ou avec `php tools/migrate.php`. Sur 
 la mise à jour du paquet s'en charge (voir [YunoHost](yunohost.md#mettre-a-jour-carbure)).
 Sauvegardez la base avant chaque mise à jour.
 
+## 1.13.0 — 23 novembre 2026
+
+**Nouveautés**
+
+- **Commentaire** libre sur une transaction et **note** sur un budget.
+- **Insights** : les cartes se réordonnent par glisser-déposer ; un insight négatif
+  affiche son signe moins.
+- **Tendances** : graphiques personnalisés et comparaison de catégories.
+- **Catégories** : une catégorie peut être marquée **sans budget** (elle passe dans la
+  section *Non budgétées et hors budget*, sans dépassement) ; une sous-catégorie s'ajoute
+  depuis la ligne de sa catégorie parente ; le choix d'une catégorie propose d'abord celles
+  du sens de la transaction (dépense ou revenu).
+- **Changer la catégorie** des transactions sélectionnées, ou d'une transaction depuis
+  l'onglet Budget, qui liste aussi les transactions non catégorisées.
+- **Import d'un relevé** : le compte des transactions importées se choisit dans l'aperçu.
+- La barre des transactions récurrentes se replie, comme la barre de sélection.
+- **Purge** des données du foyer depuis **Administration → Purge**, depuis le réseau local
+  uniquement (voir [Purge](portail.md#purge-menu-administration)).
+- **Agent IA (MCP)** : outils d'analyse par mois, séries récurrentes, doublons et
+  transactions ponctuelles.
+- **Docker** : au premier démarrage, le trousseau officiel du dépôt woob est approuvé
+  automatiquement s'il correspond à l'empreinte connue de Carbure ; un autre trousseau
+  reste à approuver à la main dans l'onglet Comptes.
+
+**Corrections**
+
+- Un remboursement plus grand que la dépense n'est plus compté comme un dépassement.
+- Le budget d'une catégorie parente montre les transactions posées directement sur elle.
+- **Synchronisation** : le réglage `woob_relabel` (désactivé par défaut, voir
+  [`[woob]`](configuration.md#woob)) remplace une transaction dont le module woob a corrigé
+  le libellé, au lieu de l'enregistrer une seconde fois.
+- Les données de démonstration se rechargent chaque jour et finissent au mois en cours.
+- **Accessibilité** : le nom accessible des contrôles reprend leur texte visible.
+
+**Sécurité** : l'image Docker est reconstruite sur PHP 8.5.13 pour les correctifs Alpine.
+
+**À la mise à jour**
+
+- Trois migrations : `2026-11-06_budget_note`, `2026-11-07_insight_position` et
+  `2026-11-19_transaction_comment`.
+
+## 1.12.0 — 1er novembre 2026
+
+**Nouveautés**
+
+- **Ventilation** d'une transaction sur plusieurs catégories.
+- **Comptes manuels** et **transactions saisies à la main**, sur un compte manuel ou
+  synchronisé ; les comptes synchronisés et manuels ont chacun leur bloc, et le **+** des
+  comptes synchronisés remplace *Connecter une banque*.
+- **Tags** pour suivre le coût d'un projet : liste et synthèse d'un tag, choix d'un tag
+  au clavier avec autocomplétion (voir [Tags](portail.md#tags)).
+- **Recherche avancée** des transactions par montant, type, catégories, comptes et
+  période ; les filtres actifs s'affichent sous la barre de recherche.
+- **Transactions** : vue allégée avec une barre de recherche et un bandeau des récurrentes ;
+  suppression et sélection de toutes les transactions affichées ; la **date comptée**
+  d'une transaction se change pour la faire compter dans le mois précédent ou suivant.
+- **Insights** : les principaux sont activés par défaut, les autres s'ajoutent avec le
+  bouton **+** ; une **alerte** prévient quand un insight franchit un seuil (alertes
+  incluses dans les sauvegardes).
+- **Règles** : une catégorie choisie à la main n'est jamais écrasée ; montant facultatif
+  sur une règle.
+- **Budget** : la copie du budget précédent n'est proposée que si le mois n'en a pas.
+- **Agent IA (MCP)** : proposer un insight à partir d'un besoin exprimé en langage naturel.
+- **Docker** : `SYNC_INTERVAL` est déclaré dans l'image.
+
+**Corrections**
+
+- Onglet Transactions adapté au téléphone : chiffres compacts et un seul défilement.
+- Les paiements de la banque restent comptés dans les insights une fois une transaction
+  ventilée ; une ventilation répartit tout le montant de la transaction.
+- Les sous-budgets sont rechargés à chaque chargement des budgets.
+- Les vérifications de santé de l'API sont journalisées au niveau debug.
+
+**À la mise à jour**
+
+- Sept migrations : `2026-10-30_transaction_split`, `2026-10-31_tags`,
+  `2026-11-01_insight_enabled`, `2026-11-02_category_source`, `2026-11-03_insight_alert`,
+  `2026-11-04_insight_largest_expense` et `2026-11-05_rule_amount`.
+
 ## 1.11.0 — 27 octobre 2026
 
 **Nouveautés**
