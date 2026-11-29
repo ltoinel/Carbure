@@ -16,6 +16,74 @@ them from the banner of the portal or with `php tools/migrate.php`. On YunoHost,
 upgrade of the package takes care of them (see
 [YunoHost](yunohost.md#mettre-a-jour-carbure)). Back up the database before every upgrade.
 
+## 1.14.0 — upcoming { #1140-a-paraitre }
+
+**Features**
+
+- **Rules with conditions**: a categorization rule combines several conditions (label,
+  amount, direction), all of them or at least one; the rules apply in the chosen order
+  (the first one that matches wins), can be disabled without being deleted and show the
+  number of matching transactions before saving. The existing rules are kept as they are.
+- **Read-only role**: a member of the household can see everything without changing
+  anything; the portal hides the write actions and the API refuses them.
+- **Sign out everywhere** from the profile, and for a user from the Users tab; changing a
+  password signs the other devices out.
+- **Encryption of the bank credentials** kept by woob, with a key given outside the data
+  folder (see *When upgrading*), and **editing the credentials** of a connected bank,
+  keeping its accounts and transactions.
+- **Administration → Devices**: every device of the instance, and their removal.
+- The **Checked transaction** box sits at the top of the window of a transaction, next to the amount.
+- The banner of a new release stands out more and closes with one click.
+
+**Fixes**
+
+- **Synchronization**: the same transaction on two followed accounts of the household is
+  no longer dropped as a duplicate; renumbering an account moves its transactions; a bank
+  whose credentials cannot be decrypted no longer stops the others from syncing; woob's
+  backends file is replaced at once, so an interrupted write cannot lose it.
+- **Import of a statement**: the preview uses the chosen account.
+- **Local network over HTTP**: the login no longer loops when `public_url` is in HTTPS.
+- **AI agent (MCP)**: the refusal of the token in the URL points to OAuth.
+
+**Security**
+
+- The session of the portal is kept in an `HttpOnly` cookie instead of the browser
+  storage; reads with this cookie from another site are refused.
+- The sessions are revoked on a password change, on the removal of a user and by *Sign
+  out everywhere*.
+- **AI agent (MCP)**: the token in the URL (`?token=`) is refused by default, and a portal
+  session is never accepted there.
+- The last administrator can no longer be removed or demoted.
+
+**When upgrading**
+
+- **Encrypt the bank credentials (recommended)**. Doing nothing, everything works as
+  before: the credentials stay in plaintext in `data/woob` and the **Accounts** page tells
+  the administrators. To encrypt them:
+    1. generate a key: `openssl rand -base64 32`;
+    2. **keep a copy outside the server and its backups** (password manager): without it,
+       the credentials of every bank have to be typed again;
+    3. give it to the container, **never in `data/`**:
+        - Docker Compose: add `CARBURE_SECRET_KEY=<key>` to `docker/.env` and uncomment
+          the `CARBURE_SECRET_KEY` line of `docker/docker-compose.yml`;
+        - Synology: container stopped → **Edit** → **Environment** → variable
+          `CARBURE_SECRET_KEY` (see [Secure the installation](synology.md#securiser-linstallation));
+        - or a Docker secret named `carbure_secret_key`;
+    4. restart Carbure: the credentials already saved are encrypted at the next call to
+       woob.
+
+    Details, replacing the key and error cases:
+    [Encryption of the bank credentials](securite.md#chiffrement-des-identifiants-bancaires).
+- **AI agent configured with `?token=` in the URL** (ChatGPT in particular): it no longer
+  connects. Move it to OAuth or to the `Authorization` header, or turn **Allow the token
+  in the URL** back on in the **AI agent** tab; revoke and create again the tokens already
+  pasted in a URL (see [Token in the URL](mcp.md#jeton-dans-lurl)).
+- **Signing in again**: everyone signs in to the portal once more (the session moves to a
+  cookie). After changing the password from the mobile app, the app goes back to its
+  login screen.
+- Four migrations: `2026-11-25_transaction_account`, `2026-11-27_user_tokens_valid_after`,
+  `2026-11-28_user_role` and `2026-11-29_category_rule`.
+
 ## 1.13.0 — November 23, 2026 { #1130-23-novembre-2026 }
 
 **Features**
