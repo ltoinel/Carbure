@@ -1914,6 +1914,10 @@
                                         <button type="button" class="btn-icon" @click="openBackendModal(g.backend)" :title="t('renameBankConnection')" :aria-label="t('renameBankConnectionOf', { bank: backendName(g.backend) })">
                                             <span class="material-icons" aria-hidden="true">edit</span>
                                         </button>
+                                        <!-- Credentials typed again (changed password, encryption key lost): the bank and its accounts kept -->
+                                        <button type="button" class="btn-icon" @click="openCredentialsModal(g.backend)" :title="t('editBankCredentials')" :aria-label="t('editBankCredentialsOf', { bank: backendName(g.backend) })">
+                                            <span class="material-icons" aria-hidden="true">key</span>
+                                        </button>
                                         <button type="button" class="btn-icon btn-icon-delete" @click="removeBackend(g.backend)" :title="t('deleteBankConnection')" :aria-label="t('deleteBankConnectionOf', { bank: backendName(g.backend) })">
                                             <span class="material-icons" aria-hidden="true">delete</span>
                                         </button>
@@ -4112,27 +4116,29 @@
             </div>
         </div>
 
-        <!-- Connect a bank (step 1): module, credentials given to woob only, name of the access -->
+        <!-- Connect a bank (step 1): module, credentials given to woob only, name of the access.
+             Also the credentials of a connected bank typed again (credentialsBackend): its module
+             fixed, every setting asked again, none shown -->
         <div v-if="showConnectModal" class="modal-overlay" @click.self="closeConnectModal">
             <div class="modal modal-account" role="dialog" aria-modal="true" aria-labelledby="modal-title-connect">
                 <div class="modal-header">
-                    <span class="material-icons" aria-hidden="true">add_link</span>
-                    <h3 id="modal-title-connect">{{ t('connectBankTitle') }}</h3>
+                    <span class="material-icons" aria-hidden="true">{{ credentialsBackend ? 'key' : 'add_link' }}</span>
+                    <h3 id="modal-title-connect">{{ credentialsBackend ? t('editBankCredentialsTitle', { bank: backendName(credentialsBackend) }) : t('connectBankTitle') }}</h3>
                     <button class="modal-close" @click="closeConnectModal" :aria-label="t('close')">
                         <span class="material-icons" aria-hidden="true">close</span>
                     </button>
                 </div>
                 <div class="modal-body">
-                    <p class="rules-help">{{ t('connectBankHelp') }}</p>
+                    <p class="rules-help">{{ credentialsBackend ? t('editBankCredentialsHelp') : t('connectBankHelp') }}</p>
                     <!-- First bank: the synchronization depends on woob and its community -->
-                    <div v-if="!bankBackends.length" class="woob-warning" role="note">
+                    <div v-if="!bankBackends.length && !credentialsBackend" class="woob-warning" role="note">
                         <span class="material-icons" aria-hidden="true">warning</span>
                         <div>
                             <p>{{ t('woobWarning') }}</p>
                             <a href="https://gitlab.com/woob/woob/-/merge_requests" target="_blank" rel="noopener">{{ t('woobWarningLink') }}</a>
                         </div>
                     </div>
-                    <div class="form-group">
+                    <div v-if="!credentialsBackend" class="form-group">
                         <label for="connect-bank-module">{{ t('connectBankModule') }} *</label>
                         <select id="connect-bank-module" v-model="connectModule">
                             <option value="" disabled>{{ t('connectBankChoose') }}</option>
@@ -4141,7 +4147,7 @@
                             </option>
                         </select>
                     </div>
-                    <div v-if="bankModulesError" class="sync-step-error" role="alert">{{ bankModulesError }}</div>
+                    <div v-if="bankModulesError && !credentialsBackend" class="sync-step-error" role="alert">{{ bankModulesError }}</div>
                     <!-- Settings asked by the woob module, sent to woob only -->
                     <fieldset v-if="connectModule" class="bank-setup">
                         <legend>{{ t('bankSetupTitle', { bank: bankSetup.description || bankSetup.module }) }}</legend>
@@ -4161,7 +4167,7 @@
                                        :aria-invalid="f.regexp && bankSetup.values[f.key] && !new RegExp(f.regexp).test(bankSetup.values[f.key]) ? 'true' : null" />
                                 <small v-if="f.description" :id="'bank-setting-help-' + f.key">{{ f.description }}</small>
                             </div>
-                            <div class="form-group">
+                            <div v-if="!credentialsBackend" class="form-group">
                                 <label for="bank-connection-label">{{ t('bankConnectionLabel') }}</label>
                                 <input id="bank-connection-label" v-model="bankSetup.label" maxlength="100" autocomplete="off" :placeholder="bankSetup.description || bankSetup.module" aria-describedby="bank-connection-label-help" />
                                 <small id="bank-connection-label-help">{{ t('bankConnectionLabelHelp') }}</small>
@@ -4176,8 +4182,8 @@
                         {{ t('cancel') }}
                     </button>
                     <button type="button" @click="connectBank" :disabled="!connectModule || bankSetup.loading || bankSetup.busy || !bankSetup.fields.length">
-                        <span class="material-icons" :class="{ spin: bankSetup.busy }" aria-hidden="true">{{ bankSetup.busy ? 'sync' : 'link' }}</span>
-                        {{ bankSetup.busy ? t('bankConnecting') : t('bankConnect') }}
+                        <span class="material-icons" :class="{ spin: bankSetup.busy }" aria-hidden="true">{{ bankSetup.busy ? 'sync' : (credentialsBackend ? 'check_circle' : 'link') }}</span>
+                        {{ bankSetup.busy ? t('bankConnecting') : (credentialsBackend ? t('bankCredentialsSave') : t('bankConnect')) }}
                     </button>
                 </div>
             </div>

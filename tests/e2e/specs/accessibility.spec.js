@@ -391,6 +391,18 @@ test('the menus, modals and the synchronization log are readable', async ({ admi
     await page.keyboard.press('Escape');
     await expect(rename).toHaveCount(0);
 
+    // The credentials of a connected bank typed again (#532): its settings, then an error of the bank
+    await page.getByRole('button', { name: tr('editBankCredentialsOf', { bank: 'BNP Paribas (bnp)' }) }).click();
+    const credentialsTitle = tr('editBankCredentialsTitle', { bank: 'BNP Paribas (bnp)' });
+    const credentials = page.getByRole('dialog', { name: credentialsTitle });
+    await expect(credentials.locator('fieldset.bank-setup input').first()).toBeVisible();
+    await expect(credentials.getByRole('button', { name: tr('bankCredentialsSave') })).toBeEnabled();
+    await credentials.getByRole('button', { name: tr('bankCredentialsSave') }).click();
+    await expect(credentials.locator('fieldset.bank-setup').getByRole('alert')).toBeVisible();
+    problems.push(...await contrastProblems(page, credentialsTitle));
+    await page.keyboard.press('Escape');
+    await expect(credentials).toHaveCount(0);
+
     // Confirmation of the removal of a bank: at rest, then its action running (the
     // request held, its button with a loader), then failed (the error in the modal)
     let release;

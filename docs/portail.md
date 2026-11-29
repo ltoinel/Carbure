@@ -476,7 +476,13 @@ comme les autres comptes ; il n'a pas de bouton de synchronisation.
        application sans fermer la fenêtre, puis les comptes apparaissent.
     2. **Banques connectées** : chaque connexion (backend woob) affiche son nom (à défaut
        celui de la banque) et son nom dans woob ; le bouton crayon la **renomme** (un nom
-       vide rétablit celui de la banque) ; la corbeille la **supprime**, après confirmation
+       vide rétablit celui de la banque) ; le bouton clé **modifie ses identifiants** sans
+       la supprimer (mot de passe changé, clé de chiffrement perdue) : la fenêtre de
+       connexion s'ouvre sur son module, demande à nouveau tous ses paramètres (aucun n'est
+       affiché) et woob s'y connecte ; si la banque les refuse, son message s'affiche et les
+       identifiants précédents sont conservés, sinon son nom, ses comptes suivis et leurs
+       transactions sont gardés (voir [Sécurité](securite.md#chiffrement-des-identifiants-bancaires)) ;
+       la corbeille la **supprime**, après confirmation
        dans une fenêtre du portail : woob oublie ses identifiants et ses comptes suivis ne le
        sont plus (leurs transactions sont conservées). La fenêtre reste ouverte, son bouton
        indiquant « Suppression en cours… », jusqu'à ce que woob ait supprimé la connexion ;

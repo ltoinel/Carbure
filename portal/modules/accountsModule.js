@@ -10,7 +10,9 @@
  *    authentication is listed interactively: the administrator approves the
  *    connection in the bank app while woob waits (#299).
  * Followed accounts: list with the result of the last synchronization, label
- * modified in a modal, delete.
+ * modified in a modal, delete. The credentials of a connected bank can be typed
+ * again (changed password, encryption key lost) in the modal connecting a bank,
+ * its module fixed: its name and followed accounts are kept.
  *
  * @module accountsModule
  */
@@ -82,6 +84,8 @@ export function createAccountsModule(getApiService) {
                 showConnectModal: false,
                 connectModule: '',
                 bankSetup: { ...EMPTY_SETUP },
+                // Connected bank whose credentials are edited in that modal, null when connecting one
+                credentialsBackend: null,
                 // Step 2: accounts woob lists for one connected bank, to follow
                 showAddAccountsModal: false,
                 addAccountsBackend: '',
@@ -162,6 +166,10 @@ export function createAccountsModule(getApiService) {
              * A bank chosen in the connection modal: load the settings it asks for
              */
             connectModule() {
+                // Editing the credentials of a bank: its settings loaded when opened
+                if (this.credentialsBackend) {
+                    return;
+                }
                 if (this.showConnectModal && this.connectModule) {
                     this.loadBankSetup(this.connectModule);
                 } else {
@@ -177,7 +185,8 @@ export function createAccountsModule(getApiService) {
              * @returns {Promise<void>}
              */
             async loadBankSetup(module) {
-                this.bankSetup = { module, backend: this.freeBackendName(module), description: '', fields: [], values: {}, loading: true, busy: false, error: null };
+                const backend = this.credentialsBackend ? this.credentialsBackend.name : this.freeBackendName(module);
+                this.bankSetup = { module, backend, description: '', fields: [], values: {}, loading: true, busy: false, error: null };
                 try {
                     const info = await getApiService().fetchBankModuleFields(module);
                     if (this.bankSetup.module !== module) {
@@ -195,6 +204,7 @@ export function createAccountsModule(getApiService) {
              * Opens the modal connecting a bank (step 1)
              */
             openConnectModal() {
+                this.credentialsBackend = null;
                 this.connectModule = '';
                 this.bankSetup = { ...EMPTY_SETUP };
                 this.showConnectModal = true;
@@ -205,22 +215,36 @@ export function createAccountsModule(getApiService) {
              */
             closeConnectModal() {
                 this.showConnectModal = false;
+                this.credentialsBackend = null;
                 this.connectModule = '';
                 this.bankSetup = { ...EMPTY_SETUP };
             },
 
             /**
-             * Configures the bank in woob, then shows its accounts to follow (step 2)
+             * Opens the modal editing the credentials of a connected bank (changed password,
+             * encryption key lost): the settings of its module, all typed again, none shown
+             * (woob keeps them, the portal never reads them back)
+             * @param {{name: string, module: string, label: (string|null)}} backend - Backend of woob
              * @returns {Promise<void>}
              */
-            async connectBank() {
-                const setup = this.bankSetup;
+            openCredentialsModal(backend) {
+                this.credentialsBackend = backend;
+                this.connectModule = backend.module;
+                this.showConnectModal = true;
+                return this.loadBankSetup(backend.module);
+            },
+
+            /**
+             * Why the settings typed in the modal cannot be sent: a required one missing, or
+             * one not in the format expected by the bank module (e.g. a 6-digit code)
+             * @param {Object} setup - Settings of the modal (bankSetup)
+             * @returns {string|null} The error, null if none
+             */
+            bankSetupProblem(setup) {
                 const missing = setup.fields.find(f => f.required && !String(setup.values[f.key] || '').trim());
                 if (missing) {
-                    this.bankSetup = { ...setup, error: this.t('bankSettingRequired', { field: missing.label }) };
-                    return;
+                    return this.t('bankSettingRequired', { field: missing.label });
                 }
-                // Format expected by the bank module (e.g. a 6-digit code)
                 const invalid = setup.fields.find(f => {
                     const value = String(setup.values[f.key] || '');
                     try {
@@ -229,8 +253,46 @@ export function createAccountsModule(getApiService) {
                         return false;
                     }
                 });
-                if (invalid) {
-                    this.bankSetup = { ...setup, error: this.t('bankSettingFormat', { field: invalid.label }) };
+                return invalid ? this.t('bankSettingFormat', { field: invalid.label }) : null;
+            },
+
+            /**
+             * Sends the credentials typed again for a connected bank: woob connects with them
+             * (the previous ones kept if the bank refuses them)
+             * @returns {Promise<void>}
+             */
+            async saveBankCredentials() {
+                const setup = this.bankSetup;
+                const problem = this.bankSetupProblem(setup);
+                if (problem) {
+                    this.bankSetup = { ...setup, error: problem };
+                    return;
+                }
+                this.bankSetup = { ...setup, busy: true, error: null };
+                try {
+                    const result = await getApiService().updateBankCredentials(setup.backend, setup.values);
+                    // The credentials leave the page as soon as woob has them
+                    this.closeConnectModal();
+                    this.showToast(this.t(result.two_factor ? 'bankCredentialsSaved2fa' : 'bankCredentialsSaved'));
+                    // The warning of credentials that cannot be decrypted, gone
+                    await this.loadBankCredentials();
+                } catch (error) {
+                    this.bankSetup = { ...this.bankSetup, busy: false, error: this.apiErrorText(error) };
+                }
+            },
+
+            /**
+             * Configures the bank in woob, then shows its accounts to follow (step 2)
+             * @returns {Promise<void>}
+             */
+            async connectBank() {
+                if (this.credentialsBackend) {
+                    return this.saveBankCredentials();
+                }
+                const setup = this.bankSetup;
+                const problem = this.bankSetupProblem(setup);
+                if (problem) {
+                    this.bankSetup = { ...setup, error: problem };
                     return;
                 }
                 this.bankSetup = { ...setup, busy: true, error: null };

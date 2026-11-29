@@ -466,7 +466,13 @@ accounts; it has no synchronization button.
        without closing the window, then the accounts appear.
     2. **Connected banks**: each connection (woob backend) shows its name (or else
        the bank's) and its name in woob; the pencil button **renames** it (an empty
-       name restores the bank's); the trash **removes** it, after confirmation
+       name restores the bank's); the key button **edits its credentials** without
+       removing it (password changed, encryption key lost): the connection window opens on
+       its module, asks all its settings again (none is shown) and woob connects to it; if
+       the bank refuses them, its message is shown and the previous credentials are kept,
+       otherwise its name, its followed accounts and their transactions are kept (see
+       [Security](securite.md#chiffrement-des-identifiants-bancaires)); the trash
+       **removes** it, after confirmation
        in a portal window: woob forgets its credentials and its followed accounts are no longer
        followed (their transactions are kept). The window stays open, its button
        showing "Removing…", until woob has removed the connection;

@@ -159,7 +159,7 @@ class BankTest extends DatabaseTestCase
 
         $this->assertAdminOnly(['GET /bank/accounts', 'POST /bank', 'PUT /bank', 'DELETE /bank', 'GET /bank/backends',
             'GET /bank/modules', 'GET /bank/discover', 'GET /bank/discover/interactive', 'GET /bank/module', 'POST /bank/backend',
-            'PUT /bank/backend']);
+            'PUT /bank/backend', 'PUT /bank/backend/credentials']);
 
         // Refused before the method is called: the account is still there
         try {
@@ -489,6 +489,108 @@ class BankTest extends DatabaseTestCase
         } finally {
             @unlink($removed);
             @unlink(carbure_test_tmp('carbure-fake-woob-backends'));
+        }
+    }
+
+    /** File of the banks with bnp (credentials encrypted with a lost key) before cic_pro */
+    private const CREDENTIALS_FILE = "[bnp]\n_module = bnp\n_enabled = true\nlogin = 111\n"
+        . "password = `\"\${CARBURE_SECRET_TOOL:-carbure-secret}\" v1:AAAA`\n\n[cic_pro]\n_module = cic\nlogin = jdoe\npassword = 654321\n";
+
+    public function testUpdateCredentials()
+    {
+        $this->loginAs(self::ADMIN);
+        $file = carbure_test_tmp('carbure-fake-woob-backends');
+        file_put_contents($file, self::CREDENTIALS_FILE);
+        Bank::renameBackend('bnp', 'Compte joint');
+        $followed = (int)Db::queryOne("SELECT COUNT(*) AS n FROM bank_account WHERE bank_name = 'bnp'", "")['n'];
+        try {
+            $result = Bank::updateCredentials('bnp', ['login' => '12345678', 'password' => '123456']);
+            $this->assertSame('bnp', $result['backend']);
+            $this->assertFalse($result['two_factor']);
+            $this->assertSame(['DEMO0000001@bnp', '00087654321@bnp'], array_column($result['accounts'], 'bankId'));
+            // Its section rewritten at its place, with every setting of the module and what
+            // woob keeps for itself; the other bank untouched
+            $this->assertSame("[bnp]\n_module = bnp\n_enabled = true\nlogin = 12345678\npassword = 123456\nrotating_password = n\nwebsite = pp\n\n"
+                . "[cic_pro]\n_module = cic\nlogin = jdoe\npassword = 654321\n", file_get_contents($file));
+            $this->assertSame(0600, fileperms($file) & 0777);
+            // Its name and its followed accounts kept
+            $this->assertSame('Compte joint', Db::queryOne("SELECT label FROM bank_backend WHERE name = 'bnp'", "")['label']);
+            $this->assertSame($followed, (int)Db::queryOne("SELECT COUNT(*) AS n FROM bank_account WHERE bank_name = 'bnp'", "")['n']);
+        } finally {
+            @unlink($file);
+        }
+    }
+
+    public function testUpdateCredentialsRefusedKeepsThePreviousOnes()
+    {
+        $this->loginAs(self::ADMIN);
+        $file = carbure_test_tmp('carbure-fake-woob-backends');
+        $removed = carbure_test_tmp('carbure-fake-woob-removed');
+        @unlink($removed);
+        file_put_contents($file, self::CREDENTIALS_FILE);
+        try {
+            Bank::updateCredentials('bnp', ['login' => 'wrong', 'password' => '123456']);
+            $this->fail('Wrong credentials accepted');
+        } catch (ApiError $e) {
+            $this->assertSame(400, $e->getCode());
+            $this->assertSame('bank_credentials_refused', $e->getErrorCode());
+            // A typing error does not lose the credentials that worked, nor the bank
+            $this->assertSame(self::CREDENTIALS_FILE, file_get_contents($file));
+            $this->assertFileDoesNotExist($removed);
+        } finally {
+            @unlink($file);
+        }
+    }
+
+    public function testUpdateCredentialsOfABankAskingATwoFactorAuthentication()
+    {
+        $this->loginAs(self::ADMIN);
+        $file = carbure_test_tmp('carbure-fake-woob-backends');
+        file_put_contents($file, self::CREDENTIALS_FILE);
+        try {
+            $this->assertSame(['backend' => 'bnp', 'accounts' => [], 'two_factor' => true],
+                Bank::updateCredentials('bnp', ['login' => '2fa', 'password' => '123456']));
+            $this->assertStringStartsWith("[bnp]\n_module = bnp\n_enabled = true\nlogin = 2fa\n", (string)file_get_contents($file));
+        } finally {
+            @unlink($file);
+        }
+    }
+
+    public function testUpdateCredentialsValidation()
+    {
+        $this->loginAs(self::ADMIN);
+        $file = carbure_test_tmp('carbure-fake-woob-backends');
+        file_put_contents($file, self::CREDENTIALS_FILE);
+        try {
+            foreach ([
+                ['Bad Name', ['login' => '1', 'password' => '123456'], 400, 'bank_name_invalid'],
+                ['unknown', ['login' => '1', 'password' => '123456'], 404, 'bank_not_configured'],
+                ['bnp', ['login' => '12345678'], 400, 'bank_setting_missing'],
+                ['bnp', ['login' => '12345678', 'password' => 'abc'], 400, 'bank_setting_format_invalid'],
+                // Between backquotes, woob would run it as a command
+                ['bnp', ['login' => '`id`', 'password' => '123456'], 400, 'bank_credentials_not_saved'],
+            ] as [$backend, $settings, $code, $errorCode]) {
+                try {
+                    Bank::updateCredentials($backend, $settings);
+                    $this->fail("Accepted $backend " . json_encode($settings));
+                } catch (ApiError $e) {
+                    $this->assertSame([$code, $errorCode], [$e->getCode(), $e->getErrorCode()], json_encode($settings));
+                }
+            }
+            $this->assertSame(self::CREDENTIALS_FILE, file_get_contents($file));
+
+            // Listed by woob but not in the file Carbure writes: nothing written
+            file_put_contents($file, "[other]\n_module = cic\n");
+            try {
+                Bank::updateCredentials('cic_pro', ['login' => 'jdoe', 'password' => '123456']);
+                $this->fail('Written');
+            } catch (ApiError $e) {
+                $this->assertSame('bank_credentials_not_saved', $e->getErrorCode());
+                $this->assertStringContainsString('is not in the file of the banks', $e->getMessage());
+            }
+            $this->assertSame("[other]\n_module = cic\n", file_get_contents($file));
+        } finally {
+            @unlink($file);
         }
     }
 

@@ -102,6 +102,13 @@ Cliquez sur **Suivant**. **Paramètres avancés** :
 - **Environnement** : ne touchez pas aux variables déjà présentes, elles viennent de
   l'image. `SYNC_INTERVAL` vaut `86400` : la synchronisation bancaire a lieu une fois par
   jour (supprimez la ligne pour la désactiver, voir l'étape 7).
+  Ajoutez avec le bouton **+** la variable `CARBURE_SECRET_KEY`, avec pour valeur une
+  clé d'au moins 32 caractères (par exemple le résultat de `openssl rand -base64 32`, ou
+  un mot de passe généré par votre gestionnaire de mots de passe) : les identifiants
+  bancaires que woob garde dans `docker/carbure` sont alors chiffrés. La clé reste dans
+  les réglages du conteneur, jamais dans le dossier `docker/carbure` ni dans ses
+  sauvegardes : **gardez-en une copie en dehors du NAS** (gestionnaire de mots de
+  passe), voir [Chiffrement des identifiants bancaires](securite.md#chiffrement-des-identifiants-bancaires).
 - **Fonctionnalités** : gardez **Configurer les fonctionnalités** ; ne choisissez pas
   **Exécuter le conteneur à l'aide de privilèges élevés**, Carbure n'en a pas besoin.
 - **Réseau** : gardez `bridge` (sous-réseau `172.17.0.0/16`, celui de l'utilisateur
@@ -222,6 +229,15 @@ confiés à woob et les secrets de sa configuration. Ces réglages de DSM les pr
   pas avec les autres utilisateurs du foyer, en SMB ou autrement.
 - **HTTPS** : sur la règle de proxy inversé de l'étape 8, activez **HSTS** (le navigateur
   refusera ensuite de repasser en HTTP), avec un certificat Let's Encrypt.
+- **Chiffrement des identifiants bancaires** : si le conteneur a été créé sans
+  `CARBURE_SECRET_KEY`, la page **Comptes** l'indique aux administrateurs. Arrêtez le
+  conteneur (**Conteneur** → `carbure` → **Action** → **Arrêt**), ouvrez ses réglages
+  (**Modifier**) → **Environnement**, ajoutez la variable `CARBURE_SECRET_KEY` (au moins
+  32 caractères), enregistrez puis redémarrez : les identifiants déjà enregistrés sont
+  chiffrés au prochain appel à woob. Gardez une copie de la clé **en dehors du NAS et de
+  ses sauvegardes** : une sauvegarde de `docker/carbure` ne contient que les identifiants
+  chiffrés, et sans la clé il faudra les ressaisir (bouton **Modifier les identifiants**
+  de chaque banque, ses comptes et transactions conservés).
 - **Sauvegardes chiffrées** : dans la tâche **Hyper Backup** qui contient
   `docker/carbure` et MariaDB 10, activez le **chiffrement côté client**, surtout si
   la destination est dans le cloud.
@@ -265,7 +281,8 @@ Pensez à sauvegarder la base avant une mise à jour : phpMyAdmin → base `carb
 !!! warning "Ce dossier contient vos identifiants bancaires"
     `docker/carbure/woob` garde l'identifiant et le mot de passe de chaque banque (en
     clair sans `CARBURE_SECRET_KEY`) et les sessions de woob : une copie de ce dossier les
-    contient. Activez le **chiffrement côté client**
+    contient (chiffrés avec `CARBURE_SECRET_KEY`, dont la copie est gardée hors du NAS).
+    Activez le **chiffrement côté client**
     de la tâche Hyper Backup, ou excluez-en le dossier `woob` (les banques sont alors à
     reconnecter après une restauration). Voir
     [Identifiants bancaires et sauvegardes](securite.md#identifiants-bancaires-et-sauvegardes).

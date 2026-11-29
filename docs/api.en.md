@@ -510,6 +510,21 @@ connection; empty removes it). The name in woob, which identifies the accounts a
 transactions, does not change. Returns `name` and `label`. `404` if the bank is not
 configured in woob, `400` if the name is invalid or too long.
 
+### `PUT /bank/backend/credentials` — administrator { #put-bankbackendcredentials-administrateur }
+
+Edits the credentials of a connected bank without removing it (password changed,
+`CARBURE_SECRET_KEY` key lost): `backend` (name in woob), `settings` (object of **all**
+the settings of its module, checked as for `POST /bank/backend`). They replace those of
+the bank in the woob file, at the same place (encrypted when a key is given; a value
+between backquotes is refused), neither stored nor logged by Carbure. Its given name, its
+followed accounts and their transactions are kept. woob then connects to it: returns
+`backend`, the `accounts` found (same format as `/bank/discover`) and `two_factor` (the
+bank asks a strong authentication: credentials kept, `accounts` empty). If the bank
+refuses the new credentials, the previous ones are written back and the route answers
+`400` (`bank_credentials_refused`…). `404` if the bank is not configured in woob, `400`
+if a setting is missing or invalid, or if the woob file cannot be written
+(`bank_credentials_not_saved`).
+
 ### `DELETE /bank/backend` — administrator { #delete-bankbackend-administrateur }
 
 Deletes a bank connection: `backend` (name in woob, in the query string). woob

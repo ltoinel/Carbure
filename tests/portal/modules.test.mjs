@@ -625,6 +625,80 @@ test('accounts: renaming a connected bank updates it in the list', async () => {
     assert.deepEqual(toasts, ['bankConnectionRenamed']);
 });
 
+test('accounts: the credentials of a connected bank are typed again in the modal connecting a bank', async () => {
+    const saved = [];
+    let answer = { backend: 'bnp_2', accounts: [], two_factor: false };
+    const context = await accountsContext({
+        fetchBankModuleFields: async module => ({ module, description: 'BNP Paribas', fields: [
+            { key: 'login', label: 'Login', default: '', required: true, masked: false, regexp: null, choices: [] },
+            { key: 'password', label: 'Code', default: '', required: true, masked: true, regexp: '^\\d{6}$', choices: [] },
+            { key: 'website', label: 'Site', default: 'pp', required: false, masked: false, regexp: null, choices: [{ value: 'pp', label: 'Part' }] },
+        ] }),
+        updateBankCredentials: async (backend, settings) => {
+            saved.push([backend, { ...settings }]);
+            if (answer instanceof Error) {
+                throw answer;
+            }
+            return answer;
+        },
+        fetchWoobStatus: async () => ({ credentials: { key: true, undecryptable: 0 } }),
+    });
+    const toasts = [];
+    Object.assign(context, {
+        isAdmin: true,
+        bankBackends: [{ name: 'bnp', module: 'bnp', label: null }, { name: 'bnp_2', module: 'bnp', label: 'Joint' }],
+        showToast: message => toasts.push(message),
+        t: (key, params) => params ? `${key} ${JSON.stringify(params)}` : key,
+        apiErrorText: error => error.message,
+    });
+
+    // Its module fixed and its woob name kept (not a free one), no value shown
+    await context.openCredentialsModal(context.bankBackends[1]);
+    assert.equal(context.showConnectModal, true);
+    assert.equal(context.bankSetup.module, 'bnp');
+    assert.equal(context.bankSetup.backend, 'bnp_2');
+    assert.deepEqual(context.bankSetup.values, { login: '', password: '', website: 'pp' });
+
+    // Checked as when connecting a bank: nothing sent
+    await context.connectBank();
+    assert.equal(context.bankSetup.error, 'bankSettingRequired {"field":"Login"}');
+    context.bankSetup.values.login = 'jdoe';
+    context.bankSetup.values.password = '12';
+    await context.connectBank();
+    assert.equal(context.bankSetup.error, 'bankSettingFormat {"field":"Code"}');
+    assert.deepEqual(saved, []);
+
+    // Refused by the bank: the modal stays open with the error
+    answer = new Error('The bank refused the credentials');
+    context.bankSetup.values.password = '123456';
+    await context.connectBank();
+    assert.equal(context.bankSetup.error, 'The bank refused the credentials');
+    assert.equal(context.bankSetup.busy, false);
+    assert.equal(context.showConnectModal, true);
+
+    // Saved: the credentials leave the page, the state of the encryption read again
+    answer = { backend: 'bnp_2', accounts: [], two_factor: false };
+    context.bankCredentials = { key: true, undecryptable: 1 };
+    await context.connectBank();
+    assert.deepEqual(saved.at(-1), ['bnp_2', { login: 'jdoe', password: '123456', website: 'pp' }]);
+    assert.equal(context.showConnectModal, false);
+    assert.equal(context.credentialsBackend, null);
+    assert.deepEqual(context.bankSetup.values, {});
+    assert.deepEqual(context.bankCredentials, { key: true, undecryptable: 0 });
+    assert.deepEqual(toasts, ['bankCredentialsSaved']);
+
+    // A strong authentication asked: told to approve it
+    answer = { backend: 'bnp', accounts: [], two_factor: true };
+    await context.openCredentialsModal(context.bankBackends[0]);
+    Object.assign(context.bankSetup.values, { login: 'jdoe', password: '654321' });
+    await context.connectBank();
+    assert.deepEqual(toasts.at(-1), 'bankCredentialsSaved2fa');
+
+    // Connecting a new bank afterwards: no longer the credentials of a connected one
+    context.openConnectModal();
+    assert.equal(context.credentialsBackend, null);
+});
+
 test('accounts: a key configured that cannot be used is reported, not taken for credentials in clear', async () => {
     const { createAccountsModule } = await import('../../portal/modules/accountsModule.js');
     const { computed } = createAccountsModule(() => ({}));
