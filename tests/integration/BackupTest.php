@@ -1,9 +1,11 @@
 <?php
 
 use Carbure\Lib\Db;
+use Carbure\Lib\Migrator;
 use Carbure\Resources\Backup;
 use Carbure\Resources\Category;
 use Carbure\Resources\InsightAlert;
+use Carbure\Resources\Transaction;
 
 class BackupTest extends DatabaseTestCase
 {
@@ -172,6 +174,53 @@ class BackupTest extends DatabaseTestCase
         } finally {
             Db::query(implode("\n", array_filter(explode("\n", file_get_contents(__DIR__ . '/../../sql/migrations/2026-11-03_insight_alert.sql')),
                 fn($line) => !str_starts_with($line, '--'))));
+            $ready->setValue(null, null);
+        }
+    }
+
+    public function testPendingMigrationsAreAppliedBeforeTheImport()
+    {
+        // #568: before 2026-11-25_transaction_account, a transaction deleted on two accounts is one row
+        $migration = '2026-11-25_transaction_account';
+        Db::query("ALTER TABLE bank_transaction DROP INDEX unique_uuid_account, ADD UNIQUE KEY unique_uuid (uuid)");
+        Db::query("ALTER TABLE bank_transaction_deleted DROP PRIMARY KEY, DROP COLUMN account_number, ADD PRIMARY KEY (uuid)");
+        Db::execute("DELETE FROM schema_migrations WHERE version = ?", "s", $migration);
+        $ready = new ReflectionProperty(Transaction::class, 'accountReady');
+        $ready->setValue(null, null);
+        try {
+            $deleted = ['uuid' => 'gone', 'deleted_at' => '2026-01-01 10:00:00', 'user_id' => null];
+            $result = Backup::import(['deleted_transactions' => [['account_number' => '111'] + $deleted, ['account_number' => '222'] + $deleted]]);
+            $this->assertSame(['deleted_transactions' => 2], $result['imported']);
+            $this->assertSame([], (new Migrator(Db::getConnection()))->pending());
+            $this->assertSame(['111', '222'], array_column(Db::select("SELECT account_number FROM bank_transaction_deleted ORDER BY account_number", "")
+                ->fetch_all(MYSQLI_ASSOC), 'account_number'));
+        } finally {
+            $ready->setValue(null, null);
+            (new Migrator(Db::getConnection()))->migrate();
+            $ready->setValue(null, null);
+        }
+    }
+
+    public function testNothingIsImportedWhenAPendingMigrationFails()
+    {
+        // A schema the migration does not expect: its first change fails (no key unique_uuid to drop)
+        $migration = '2026-11-25_transaction_account';
+        Db::query("ALTER TABLE bank_transaction DROP INDEX unique_uuid_account");
+        Db::query("ALTER TABLE bank_transaction_deleted DROP PRIMARY KEY, DROP COLUMN account_number, ADD PRIMARY KEY (uuid)");
+        Db::execute("DELETE FROM schema_migrations WHERE version = ?", "s", $migration);
+        $ready = new ReflectionProperty(Transaction::class, 'accountReady');
+        $ready->setValue(null, null);
+        try {
+            Backup::import(['deleted_transactions' => [['uuid' => 'gone', 'deleted_at' => '2026-01-01 10:00:00', 'user_id' => null]]]);
+            $this->fail('Imported');
+        } catch (Error $e) {
+            $this->assertSame(409, $e->getCode());
+            $this->assertStringContainsString($migration, $e->getMessage());
+            $this->assertSame(0, $this->rowCount('bank_transaction_deleted'));
+        } finally {
+            Db::query("ALTER TABLE bank_transaction ADD UNIQUE KEY unique_uuid_account (uuid, account_number)");
+            $ready->setValue(null, null);
+            (new Migrator(Db::getConnection()))->migrate();
             $ready->setValue(null, null);
         }
     }

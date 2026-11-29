@@ -467,15 +467,15 @@ final class User {
         // Hash the password
         $hashedPassword = self::hashPassword($password);
 
-        // Insert the new user
+        // Insert the new user, with its role in the same statement: never a member
+        // instead of the role chosen
         $isAdmin = $role === 'admin' ? 1 : 0;
-        $sql = "INSERT INTO users (username, password, email, firstname, lastname, is_admin) VALUES (?, ?, ?, ?, ?, ?)";
-        $stmt = Db::execute($sql, "sssssi", $username, $hashedPassword, $email, $firstname, $lastname, $isAdmin);
+        $row = ['username' => $username, 'password' => $hashedPassword, 'email' => $email, 'firstname' => $firstname,
+            'lastname' => $lastname, 'is_admin' => $isAdmin, ...(self::roleReady() ? ['role' => $role] : [])];
+        $sql = "INSERT INTO users (" . implode(', ', array_keys($row)) . ") VALUES (" . implode(', ', array_fill(0, count($row), '?')) . ")";
+        $stmt = Db::execute($sql, "sssssi" . (isset($row['role']) ? "s" : ""), ...array_values($row));
 
         $userId = $stmt->insert_id;
-        if (self::roleReady()) {
-            Db::execute("UPDATE users SET role = ? WHERE id = ?", "si", $role, $userId);
-        }
 
         return array(
             'id' => $userId,
@@ -493,7 +493,8 @@ final class User {
      *
      * @param int $id The user id to delete
      * @return bool True if deleted successfully
-     * @throws Error If the user is not found or the caller is not an administrator
+     * @throws Error If the user is not found, the caller is not an administrator or no
+     *               other administrator would remain (409)
      */
     #[ApiRoute('/user', method: 'DELETE', admin: true, changes: [])]
     public static function delete(int $id): bool
@@ -517,9 +518,12 @@ final class User {
             throw new ApiError("User owns bank transactions and cannot be deleted", 409, 'user_has_transactions');
         }
 
-        // Delete the user
-        $sql = "DELETE FROM users WHERE id=?";
-        Db::execute($sql, "i", $id);
+        // Delete the user, unless the last administrator (two administrators deleting
+        // each other at the same time: the second one is refused)
+        Db::transaction(function () use ($id): void {
+            self::requireOtherAdmin($id);
+            Db::execute("DELETE FROM users WHERE id=?", "i", $id);
+        });
 
         // The sessions of the deleted user are closed at once
         Jwt::forget();
@@ -612,13 +616,7 @@ final class User {
         // Update only the provided fields
         $fields = [...self::updateFields($email, $firstname, $lastname, $language, $is_admin, $alertThreshold, $password),
             ...self::themeField($theme), ...($role === null || !self::roleReady() ? [] : [["role", "s", $role]])];
-        if (!empty($fields)) {
-            $types = implode('', array_column($fields, 1)) . "i";
-            $params = [...array_column($fields, 2), $id];
-
-            $sql = "UPDATE users SET " . implode(", ", array_map(fn($field) => "$field[0]=?", $fields)) . " WHERE id=?";
-            Db::execute($sql, $types, ...$params);
-        }
+        self::write($id, $fields, $role !== null && $role !== 'admin');
 
         // A new password revokes the browsers trusted for the second factor and closes
         // every session of the user, but the one that changes its own password
@@ -635,6 +633,51 @@ final class User {
         }
 
         return [...$updatedUser, ...$session];
+    }
+
+    /**
+     * Write the fields of an update. A user who is no longer an administrator is checked,
+     * in the same transaction, not to be the last one.
+     *
+     * @param int                                         $id      The user id to update
+     * @param list<array{0: string, 1: string, 2: mixed}> $fields  [column, bind type, value]
+     * @param bool                                        $demoted The role becomes member or viewer
+     * @return void
+     * @throws Error If no administrator would remain (409)
+     */
+    private static function write(int $id, array $fields, bool $demoted): void
+    {
+        if ($fields === []) {
+            return;
+        }
+        $types = implode('', array_column($fields, 1)) . "i";
+        $params = [...array_column($fields, 2), $id];
+        $sql = "UPDATE users SET " . implode(", ", array_map(fn($field) => "$field[0]=?", $fields)) . " WHERE id=?";
+        Db::transaction(function () use ($id, $demoted, $sql, $types, $params): void {
+            if ($demoted) {
+                self::requireOtherAdmin($id);
+            }
+            Db::execute($sql, $types, ...$params);
+        });
+    }
+
+    /**
+     * Refuse a change that would leave no administrator but the given user (demoted or
+     * deleted). The rows of the administrators are locked until the end of the transaction
+     * of the change (SELECT ... FOR UPDATE): two administrators who demote or delete each
+     * other at the same time cannot both succeed, the second one waits and is refused.
+     * Called in a transaction.
+     *
+     * @param int $id The user demoted or deleted
+     * @return void
+     * @throws Error If no other administrator would remain (409)
+     */
+    private static function requireOtherAdmin(int $id): void
+    {
+        $admins = Db::select("SELECT id FROM users WHERE is_admin = 1 FOR UPDATE")->fetch_all(MYSQLI_ASSOC);
+        if (array_diff(array_map('intval', array_column($admins, 'id')), [$id]) === []) {
+            throw new ApiError("At least one administrator is required", 409, 'admin_required');
+        }
     }
 
     /**
@@ -659,8 +702,8 @@ final class User {
     }
 
     /**
-     * New role of an update: only an administrator changes it, and the last administrator
-     * keeps his role. The older clients send is_admin only: false then keeps a read-only
+     * New role of an update: only an administrator changes it (the last administrator keeps
+     * his role: write()). The older clients send is_admin only: false then keeps a read-only
      * member as he is.
      *
      * @param int                  $id       The user id to update
@@ -668,7 +711,7 @@ final class User {
      * @param string|null          $role     The role sent, null if not changed
      * @param bool|int|string|null $is_admin The flag sent (true, "true", 1...), null if not changed
      * @return string|null admin, member or viewer; null if not changed
-     * @throws Error If the caller is not an administrator or no administrator would remain
+     * @throws Error If the caller is not an administrator
      */
     private static function roleChange(int $id, array $current, ?string $role, bool|int|string|null $is_admin): ?string
     {
@@ -680,10 +723,8 @@ final class User {
         if ($role === null) {
             return null;
         }
+        // The last administrator keeps his role: checked when it is written (write())
         self::requireAdmin();
-        if ($role !== 'admin' && !Db::queryOne("SELECT id FROM users WHERE is_admin = 1 AND id <> ? LIMIT 1", "i", $id)) {
-            throw new ApiError("At least one administrator is required", 409, 'admin_required');
-        }
         return $role;
     }
 

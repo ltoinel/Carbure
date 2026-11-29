@@ -72,6 +72,11 @@ final class Transaction {
     /** Whether the migration 2026-11-19_transaction_comment is applied (read once per request) */
     private static ?bool $commentReady = null;
 
+    /** Account of a deleted transaction that had none (bank_transaction_deleted.account_number,
+     *  #568): never the number of an account (Bank: never starting with "-"), unlike the
+     *  empty one, which means every account (deleted before the accounts were told apart) */
+    const DELETED_WITHOUT_ACCOUNT = '-';
+
     /** @var bool|null Whether a transaction is unique on its account (migration 2026-11-25_transaction_account), checked once */
     private static ?bool $accountReady = null;
 
@@ -924,7 +929,8 @@ final class Transaction {
     /**
      * UUIDs among the given ones of the transactions deleted by a user on the account they
      * are received from (sameAccount(); a transaction deleted before the migration
-     * 2026-11-25_transaction_account has no account: deleted on every account).
+     * 2026-11-25_transaction_account has no account: deleted on every account; one deleted
+     * without account, DELETED_WITHOUT_ACCOUNT: only when received without a followed account).
      *
      * @param list<mixed>                $uuids  The UUIDs to check
      * @param array<string, string|null> $origin bank_name and account_number of the account they come from
@@ -937,7 +943,9 @@ final class Transaction {
             return [];
         }
         $own = (string)($origin['account_number'] ?? '');
-        $followed = self::followedNumbers();
+        // Deleted without account: as one of an account of its own, only the transactions
+        // received without a followed account are the same one
+        $followed = self::followedNumbers() + [self::DELETED_WITHOUT_ACCOUNT => true];
         $account = self::accountReady() ? "account_number" : "''";
         $placeholders = implode(',', array_fill(0, count($uuids), '?'));
         $rows = Db::select("SELECT uuid, $account AS account FROM bank_transaction_deleted WHERE uuid IN ($placeholders)",
@@ -1691,8 +1699,10 @@ final class Transaction {
             Db::execute("UPDATE bank_transaction SET amount = amount + ? WHERE id = ?", "si", $transaction['amount'], $transaction['split_of']);
         } elseif (self::accountReady()) {
             // Deleted on its account: the same transaction of another account is not
+            // Without account: not the empty one, which would hide it on every account
+            $account = (string)($transaction['account_number'] ?? '');
             Db::execute("INSERT IGNORE INTO bank_transaction_deleted (uuid, account_number, user_id) VALUES (?, ?, ?)", "ssi",
-                $transaction['uuid'], (string)($transaction['account_number'] ?? ''), $userId);
+                $transaction['uuid'], $account === '' ? self::DELETED_WITHOUT_ACCOUNT : $account, $userId);
         } else {
             Db::execute("INSERT IGNORE INTO bank_transaction_deleted (uuid, user_id) VALUES (?, ?)", "si", $transaction['uuid'], $userId);
         }

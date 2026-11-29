@@ -789,6 +789,9 @@ const app = createApp({
             this.activeTab = 'transactions';
             this.loginForm.password = '';
             this.mfaLogin = null;
+            // The banners of the administrators are not shown to the next user (#568)
+            this.schemaStatus = null;
+            this.releaseStatus = null;
             this.stopChangeWatch();
             localStorage.removeItem('username');
             this.username = null;

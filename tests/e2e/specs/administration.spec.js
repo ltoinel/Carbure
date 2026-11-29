@@ -75,6 +75,25 @@ test('a user does not see the banners of the administrators', async ({ page, use
     await expect(page.locator('.schema-banner')).toHaveCount(0);
 });
 
+test('the banners of an administrator are not shown to the next user who logs in (#568)', async ({ page, adminPage }) => {
+    const release = { enabled: true, current: '1.9.1', latest: '1.10.0', url: 'https://github.com/ltoinel/Carbure/releases/tag/v1.10.0', available: true, checked_at: '2026-11-01 10:00:00' };
+    await page.route('**/api/system/release', route => route.fulfill({ json: release }));
+    await outdated(page);
+    await page.reload();
+    await expect(page.locator('.release-banner')).toBeVisible();
+    await expect(page.locator('.schema-banner').filter({ hasText: tr('weakJwtSecret') })).toBeVisible();
+
+    // Logged out, then a member logs in on the same page, without a reload
+    await page.locator('.user-menu-toggle').click();
+    await page.getByRole('menuitem', { name: tr('logout') }).click();
+    await page.getByLabel(tr('username')).fill('marie');
+    await page.getByLabel(tr('password')).fill('marie-password');
+    await page.getByRole('button', { name: tr('loginButton') }).click();
+    await expect(page.locator('.user-menu-name')).toHaveText('marie');
+    await expect(page.locator('.transaction-item').first()).toBeVisible();
+    await expect(page.locator('.schema-banner')).toHaveCount(0);
+});
+
 test('the up-to-date e2e database shows no banner', async ({ adminPage: page }) => {
     await expect(page.locator('.transaction-item').first()).toBeVisible();
     await expect(page.locator('.schema-banner')).toHaveCount(0);

@@ -29,6 +29,7 @@ use Carbure\Lib\Jwt;
 use Carbure\Lib\Logger;
 use Carbure\Lib\Migrator;
 use Error;
+use RuntimeException;
 use Throwable;
 
 final class Backup {
@@ -89,11 +90,15 @@ final class Backup {
     /**
      * Import datasets (administrators): the data of each dataset given is deleted and
      * replaced by its rows, in one transaction; the others are kept. A user unknown
-     * here (username of the backup) becomes the administrator who imports.
+     * here (username of the backup) becomes the administrator who imports. The pending
+     * migrations of the database are applied first (#568): a backup of an up-to-date
+     * database may hold rows that an older schema refuses (the same transaction deleted
+     * on two accounts before 2026-11-25_transaction_account).
      *
      * @param array<mixed> $datasets The rows of each dataset: {categories: [...], transactions: [...]}
      * @return array{imported: array<string, int>} Number of rows written by dataset
-     * @throws Error 400 If a dataset or a row is invalid, or the data would refer to missing categories (nothing changed)
+     * @throws Error 400 If a dataset or a row is invalid, or the data would refer to missing categories (nothing changed);
+     *               409 if a pending migration fails (nothing imported)
      */
     #[ApiRoute('/backup/import', method: 'POST', admin: true, changes: Changes::KINDS)]
     public static function import(array $datasets): array
@@ -106,6 +111,8 @@ final class Backup {
         if ($unknown !== []) {
             throw new Error("Unknown dataset: " . implode(', ', $unknown), 400);
         }
+        // Before anything reads the schema (columns and tables of the migrations)
+        self::migrateFirst();
 
         // Every row checked before anything is deleted; a dataset whose table is not
         // there yet (pending migration) is not imported
@@ -127,6 +134,27 @@ final class Backup {
         Logger::info("Backup imported", $imported);
 
         return ['imported' => $imported];
+    }
+
+    /**
+     * Apply the pending migrations of the database before an import: the database then has
+     * the columns and the keys of the latest schema, which a backup never goes beyond.
+     *
+     * @return void
+     * @throws Error 409 If a migration fails (nothing is imported)
+     */
+    private static function migrateFirst(): void
+    {
+        $migrator = new Migrator(Db::getConnection());
+        if ($migrator->pending() === []) {
+            return;
+        }
+        try {
+            $applied = $migrator->migrate(fn(string $message) => Logger::info("Migration $message"));
+        } catch (RuntimeException $e) {
+            throw new Error("The pending database migrations could not be applied, nothing was imported: " . $e->getMessage(), 409);
+        }
+        Logger::info("Migrations applied before the import: " . implode(', ', $applied));
     }
 
     /**

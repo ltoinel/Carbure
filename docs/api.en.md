@@ -420,8 +420,10 @@ curl -X PUT "https://exemple.fr/api/user/notifications" -H "Authorization: Beare
 
 ### `DELETE /user` — administrator { #delete-user-administrateur }
 
-`id`: you cannot delete yourself (400) or delete a user who owns
-transactions (409). The sessions of the deleted user are closed at once.
+`id`: you cannot delete yourself (400), a user who owns
+transactions (409) or the last administrator (409, `admin_required`: two administrators
+who delete each other or remove each other's role at the same time, the second one is
+refused). The sessions of the deleted user are closed at once.
 
 ## Accounts and synchronization { #comptes-et-synchronisation }
 
@@ -1378,7 +1380,9 @@ each dataset, with the columns of its table).
 
 Body: `{"datasets": {"rules": [{"id":1,"keyword":"EDF","category":3,"notify":false}], …}}`.
 **Deletes and replaces** the rows of each dataset provided (an empty list empties it); the
-others are kept. Every row is checked before anything is deleted (types,
+others are kept. The pending database migrations are applied first: the database then
+has the latest schema, the one of any backup (`409` and nothing is imported if one of them
+fails). Every row is checked before anything is deleted (types,
 lengths, dates, unique identifiers, hierarchy, category icon and color,
 query, color and icon of insights as when they are saved), then the import runs in a single transaction: `400` with the
 details (dataset, row, column) and nothing is changed if a row is invalid, if a

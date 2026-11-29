@@ -1,6 +1,7 @@
 <?php
 
 use Carbure\Lib\ApiError;
+use Carbure\Lib\Config;
 use Carbure\Lib\Db;
 use Carbure\Lib\Jwt;
 use Carbure\Resources\Device;
@@ -410,5 +411,79 @@ class UserTest extends DatabaseTestCase
         $this->loginAs(self::ADMIN);
         $this->expectException(Error::class);
         User::update(99, 'x@example.com');
+    }
+
+    public function testCreateWritesTheRoleWithTheUser()
+    {
+        // #568: one statement, the role never left to its default
+        $this->loginAs(self::ADMIN);
+        $created = User::create('paul', 'password123', 'paul@example.org', role: 'viewer');
+        $this->assertSame(['viewer', 0], [$created['role'], $created['is_admin']]);
+        $this->assertSame(['role' => 'viewer', 'is_admin' => 0],
+            array_map(fn($value) => is_numeric($value) ? (int)$value : $value, Db::queryOne("SELECT role, is_admin FROM users WHERE id = ?", "i", $created['id'])));
+    }
+
+    /**
+     * A second connection to the database: another request, at the same time.
+     */
+    private function otherRequest(): mysqli
+    {
+        $port = Config::has('db_port') ? (int)Config::get('db_port') : 3306;
+        return new mysqli(Config::get('db_hostname'), Config::get('db_username'), Config::get('db_password'), Config::get('db_name'), $port);
+    }
+
+    /**
+     * Run a change of the administrator while the user, administrator too, is demoted or
+     * deleted by another request not committed yet: the change waits for it (here until a
+     * lock wait timeout of 1 s) instead of counting the user as an administrator, then is
+     * refused once it is committed.
+     *
+     * @param string   $other  The statement of the other request
+     * @param callable $change The change of this request
+     * @param array    $error  [HTTP status, error code] of the refusal
+     */
+    private function assertRefusedAfter(string $other, callable $change, array $error): void
+    {
+        Db::execute("UPDATE users SET is_admin = 1 WHERE id = ?", "i", self::USER);
+        $concurrent = $this->otherRequest();
+        $concurrent->begin_transaction();
+        $concurrent->query($other);
+        Db::query("SET SESSION innodb_lock_wait_timeout = 1");
+        try {
+            try {
+                $change();
+                $this->fail('Not held by the change of the other request');
+            } catch (Throwable $e) {
+                $this->assertNotInstanceOf(ApiError::class, $e);
+            }
+            $concurrent->commit();
+            try {
+                $change();
+                $this->fail('No administrator left');
+            } catch (ApiError $e) {
+                $this->assertSame($error, [$e->getCode(), $e->getErrorCode()]);
+            }
+            $this->assertSame(1, (int)Db::queryOne("SELECT is_admin FROM users WHERE id = ?", "i", self::ADMIN)['is_admin']);
+        } finally {
+            Db::query("SET SESSION innodb_lock_wait_timeout = DEFAULT");
+            $concurrent->close();
+        }
+    }
+
+    public function testTwoAdministratorsDemotedAtTheSameTimeKeepOne()
+    {
+        // #568: the administrator gives up his role while another request demotes the user
+        $this->loginAs(self::ADMIN);
+        $this->assertRefusedAfter("UPDATE users SET is_admin = 0, role = 'member' WHERE id = " . self::USER,
+            fn() => User::update(self::ADMIN, role: 'member'), [409, 'admin_required']);
+    }
+
+    public function testTwoAdministratorsDeletingEachOtherKeepOne()
+    {
+        // The administrator owns no transaction: only the last administrator check refuses
+        Db::execute("UPDATE bank_transaction SET user = ?", "i", self::LEGACY);
+        $this->loginAs(self::USER);
+        $this->assertRefusedAfter("DELETE FROM users WHERE id = " . self::USER, fn() => User::delete(self::ADMIN), [409, 'admin_required']);
+        $this->assertNotNull(Db::queryOne("SELECT id FROM users WHERE id = ?", "i", self::ADMIN));
     }
 }

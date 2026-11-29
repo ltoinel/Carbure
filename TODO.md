@@ -281,6 +281,10 @@ keeps track of what was done).
       needs more, send the datasets in several requests (one transaction per request would
       then no longer cover the whole import) or stream the rows. The bank accounts (labels,
       owners) and connections are not in a backup: their credentials live in woob.
+      The import applies the pending migrations first (#568); the "migration applied"
+      flags cached per request (`Transaction::accountReady()`, `Insight::ready()`…) are not
+      reset after it, nor after `POST /system/migrate`: harmless while nothing reads them
+      before, a single `forget` of the schema state would be safer.
 
 - [ ] Purge (Administration → Purge, #453): "local network only" trusts the addresses of
       the request (peer, `X-Forwarded-For`, `X-Real-IP`, `Forwarded`). A reverse proxy

@@ -627,7 +627,8 @@ cet onglet ; voir [Configuration](configuration.md#push).
   **Importer et remplacer** demande une confirmation : **l'import supprime toutes les
   données de chaque type importé et les remplace** par celles du fichier ; les types non
   importés sont conservés.
-- Le serveur vérifie tout le fichier avant de supprimer quoi que ce soit, puis remplace les
+- Le serveur applique d'abord les migrations de la base en attente (celles du bandeau de
+  mise à jour), puis vérifie tout le fichier avant de supprimer quoi que ce soit et remplace les
   données en une seule transaction : en cas d'erreur, rien n'est modifié et l'erreur
   s'affiche dans la confirmation. Une catégorie encore utilisée par des données conservées
   (transactions, règles, budgets non importés) ne peut pas disparaître : on importe alors ces

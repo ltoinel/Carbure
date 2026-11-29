@@ -398,6 +398,42 @@ class TransactionIntegrationTest extends DatabaseTestCase
         $this->assertCount(0, $this->fees());
     }
 
+    public function testTransactionDeletedWithoutAccountIsNotDeletedOnEveryAccount()
+    {
+        // #568: saved without account (a file imported without choosing its account), then deleted
+        $this->assertCount(1, Transaction::save([$this->fee()], self::USER, false, []));
+        $this->loginAs(self::USER);
+        Transaction::delete((int)Db::queryOne("SELECT id FROM bank_transaction WHERE label = 'COTISATION OFFRE ESSENTIEL'", "")['id']);
+        $this->assertSame(Transaction::DELETED_WITHOUT_ACCOUNT, Db::queryOne("SELECT account_number FROM bank_transaction_deleted", "")['account_number']);
+
+        // Still deleted when received again without account, not on a followed account
+        $this->assertCount(0, Transaction::save([$this->fee()], self::USER, false, []));
+        $this->assertCount(0, Transaction::save([$this->fee()], self::USER, false, ['bank_name' => null, 'account_number' => 'FR76999']));
+        $this->assertCount(1, Transaction::save([$this->fee()], self::USER, false, $this->follow('cragr', '111')));
+        $this->assertSame(['111'], array_column($this->fees(), 'account_number'));
+    }
+
+    public function testMigrationRunsAgainAfterAFailureBetweenItsTwoChanges()
+    {
+        $migration = '2026-11-25_transaction_account';
+        // #568: the key of the transactions changed, the deleted ones not yet
+        Db::query("ALTER TABLE bank_transaction_deleted DROP PRIMARY KEY, DROP COLUMN account_number, ADD PRIMARY KEY (uuid)");
+        Db::execute("DELETE FROM schema_migrations WHERE version = ?", "s", $migration);
+        $this->resetAccountReady();
+        try {
+            $this->assertSame([$migration], (new Migrator(Db::getConnection()))->migrate());
+            $this->resetAccountReady();
+            $this->assertTrue(Transaction::accountReady());
+            $keys = Db::select("SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE()
+                AND TABLE_NAME = 'bank_transaction' AND INDEX_NAME LIKE 'unique_uuid%' GROUP BY INDEX_NAME", "")->fetch_all(MYSQLI_ASSOC);
+            $this->assertSame(['unique_uuid_account'], array_column($keys, 'INDEX_NAME'));
+        } finally {
+            $this->resetAccountReady();
+            (new Migrator(Db::getConnection()))->migrate();
+            $this->resetAccountReady();
+        }
+    }
+
     /**
      * Forget the cached state of the schema (read once per request).
      */

@@ -1459,16 +1459,18 @@ test('profile: banner of a new release for the administrators, hidden for that v
     globalThis.localStorage = { getItem: key => stored[key] ?? null, setItem: (key, value) => { stored[key] = value; } };
     try {
         const { methods, data, computed } = createProfileModule(() => api);
-        const context = { ...data(), ...methods };
+        let focused = 0;
+        const context = { ...data(), ...methods, focusMain: () => { focused++; } };
         Object.defineProperty(context, 'releaseBanner', { get: computed.releaseBanner.bind(context) });
 
         assert.equal(context.releaseBanner, false);
         await context.loadRelease();
         assert.equal(context.releaseBanner, true);
 
-        // Hidden for 1.10.0, in this browser
+        // Hidden for 1.10.0, in this browser; the focus goes to the content of the tab (#568)
         context.dismissRelease();
         assert.equal(context.releaseBanner, false);
+        assert.equal(focused, 1);
         assert.equal(stored.releaseDismissed, '1.10.0');
         assert.equal(createProfileModule(() => api).data().releaseDismissed, '1.10.0');
 

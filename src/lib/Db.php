@@ -12,6 +12,7 @@
 namespace Carbure\Lib;
 
 use Exception;
+use Throwable;
 use mysqli;
 use mysqli_result;
 use mysqli_stmt;
@@ -224,5 +225,28 @@ final class Db {
         Logger::debug("Database query succeeded (" . count($rows) . " rows): $sql");
 
         return count($rows);
+    }
+
+    /**
+     * Run a function in a database transaction: committed when it returns, rolled back
+     * (and the error thrown again) when it throws.
+     *
+     * @template T
+     * @param callable(): T $work The function to run
+     * @return T What the function returns
+     * @throws Throwable What the function throws
+     */
+    public static function transaction(callable $work): mixed
+    {
+        $conn = self::getConnection();
+        $conn->begin_transaction();
+        try {
+            $result = $work();
+            $conn->commit();
+            return $result;
+        } catch (Throwable $e) {
+            $conn->rollback();
+            throw $e;
+        }
     }
 }

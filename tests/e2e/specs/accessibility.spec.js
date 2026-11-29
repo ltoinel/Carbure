@@ -214,6 +214,12 @@ test('the banner of a new release is readable, its link and its close icon on ho
     await page.reload();
     await expect(page.locator('.release-banner')).toBeVisible();
     expect(await contrastProblems(page, 'release banner')).toEqual([]);
+
+    // Closed from the keyboard: the focus is not lost with its button, it goes to the content of the tab (#568)
+    await page.locator('.release-banner').getByRole('button', { name: tr('releaseDismiss') }).focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.release-banner')).toHaveCount(0);
+    await expect(page.locator('#main-content')).toBeFocused();
 });
 
 test('the accounts grouped under their bank are readable', async ({ adminPage: page }) => {

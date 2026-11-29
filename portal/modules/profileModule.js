@@ -269,10 +269,12 @@ export function createProfileModule(getApiService) {
             },
 
             /**
-             * Hides the banner of the release shown, until a newer one
+             * Hides the banner of the release shown, until a newer one; the focus, on its
+             * close button that disappears, goes to the content of the tab
              */
             dismissRelease() {
                 this.releaseDismissed = this.releaseStatus ? this.releaseStatus.latest : '';
+                this.focusMain();
                 try {
                     localStorage.setItem(RELEASE_DISMISSED_KEY, this.releaseDismissed);
                 } catch (error) {

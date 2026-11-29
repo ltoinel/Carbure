@@ -617,7 +617,8 @@ this tab; see [Configuration](configuration.md#push).
   **Import and replace** asks for confirmation: **the import deletes all the
   data of each imported kind and replaces it** with the data of the file; kinds not
   imported are kept.
-- The server checks the whole file before deleting anything, then replaces the
+- The server first applies the pending database migrations (those of the update
+  banner), then checks the whole file before deleting anything and replaces the
   data in a single transaction: in case of error, nothing is changed and the error
   is shown in the confirmation. A category still used by kept data
   (transactions, rules, budgets not imported) cannot disappear: you then import that

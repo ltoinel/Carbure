@@ -425,8 +425,10 @@ curl -X PUT "https://exemple.fr/api/user/notifications" -H "Authorization: Beare
 
 ### `DELETE /user` — administrateur
 
-`id` : impossible de se supprimer soi-même (400) ou de supprimer un utilisateur
-propriétaire de transactions (409). Les sessions de l'utilisateur supprimé sont fermées
+`id` : impossible de se supprimer soi-même (400), de supprimer un utilisateur
+propriétaire de transactions (409) ou le dernier administrateur (409, `admin_required` :
+deux administrateurs qui se suppriment ou se retirent le rôle au même moment, le second est
+refusé). Les sessions de l'utilisateur supprimé sont fermées
 aussitôt.
 
 ## Comptes et synchronisation
@@ -1389,7 +1391,9 @@ chaque donnée, colonnes de sa table).
 
 Corps : `{"datasets": {"rules": [{"id":1,"keyword":"EDF","category":3,"notify":false}], …}}`.
 **Supprime et remplace** les lignes de chaque donnée fournie (une liste vide la vide) ; les
-autres sont conservées. Toutes les lignes sont vérifiées avant toute suppression (types,
+autres sont conservées. Les migrations de la base en attente sont d'abord appliquées : la
+base a alors le schéma le plus récent, celui de toute sauvegarde (`409` et rien n'est
+importé si l'une échoue). Toutes les lignes sont vérifiées avant toute suppression (types,
 longueurs, dates, identifiants uniques, hiérarchie, icône et couleur des catégories,
 requête, couleur et icône des insights comme à leur enregistrement), puis l'import se fait en une transaction : `400` avec le
 détail (donnée, ligne, colonne) et rien n'est modifié si une ligne est invalide, si une
