@@ -220,7 +220,8 @@ The **read-only** role (an accountant, a teenager) is enforced at the same place
 the method is called: every route other than `GET` returns `403` (`read_only`), except
 those declared `self: true`, which only change what belongs to the caller. A test walks
 **every** route of the API as a read-only member: a new route that writes is refused by
-default. This role limits the changes, not what is visible: a read-only member reads all
+default. The portal hides those changes from a read-only member, but the server stays the
+reference. This role limits the changes, not what is visible: a read-only member reads all
 the household data.
 
 After **5 failed sign-in attempts** in a row, the account is **locked for 24 hours**
@@ -525,7 +526,17 @@ next call to woob, even without a key. Both syntaxes of woob, `key = value` and
 | Key too short | Reported on the **Accounts** page and in the logs; the synchronizations that must decrypt fail with the cause, removing a bank stays possible |
 | Key missing or different | The banks whose credentials the key cannot read are left out of woob: the others keep syncing, theirs fail with "The credentials of the bank … cannot be decrypted"; the **Accounts** page reports it |
 | Tool not found | A synchronization that fails because woob cannot run `php` or the tool (exit code 126 or 127) says so ("woob could not run the command that decrypts…"), without blaming the key |
-| Key lost | Remove the banks on the **Accounts** page then connect them again: the transactions are kept |
+| Key lost | Edit the credentials of each bank concerned (see below): they are encrypted with the current key, the bank, its followed accounts and its transactions are kept |
+
+**Edit the credentials of a bank.** Password changed at the bank, or key lost: on the
+**Accounts** page, the **Edit the credentials** button (key icon) of a connected bank asks
+**all** the settings of its module again (login, password…). None is shown: Carbure never
+reads back the credentials woob keeps. They replace those of the bank in the woob file
+(encrypted when a key is given, at the same place, the file replaced at once); its name,
+its followed accounts and their transactions are kept. woob then connects to the bank: if
+it refuses the new credentials, the previous ones are written back and the error is shown;
+if it asks a strong authentication, they are kept and the authentication is approved at
+the next synchronization. Route: `PUT /api/bank/backend/credentials` ([API](api.md)).
 
 **Limits.**
 

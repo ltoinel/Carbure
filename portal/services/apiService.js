@@ -1009,6 +1009,17 @@ export function createApiService(baseUrl, authenticated = false, onUnauthorized 
     }
 
     /**
+     * Edits the credentials of a connected bank (woob backend): every setting of its module,
+     * typed again, replaces those woob keeps; its name and followed accounts are kept
+     * @param {string} backend - Name of the bank in woob
+     * @param {Object} settings - Settings of its woob module: key => value
+     * @returns {Promise<Object>} {backend, accounts, two_factor}
+     */
+    async function updateBankCredentials(backend, settings) {
+        return request(`${baseUrl}/bank/backend/credentials`, { method: 'PUT', body: JSON.stringify({ backend, settings }) }, 'Failed to edit the bank credentials');
+    }
+
+    /**
      * Removes a bank connection (woob backend) with its followed accounts (transactions kept)
      * @param {string} backend - Name of the bank in woob
      * @returns {Promise<void>}
@@ -1742,6 +1753,7 @@ export function createApiService(baseUrl, authenticated = false, onUnauthorized 
         fetchBankModuleFields,
         createBankBackend,
         renameBankBackend,
+        updateBankCredentials,
         deleteBankBackend,
         syncBanks,
         fetchWoobStatus,

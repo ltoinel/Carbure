@@ -533,19 +533,7 @@ final class Bank {
             throw new ApiError("A bank named $backend is already configured in woob", 409, 'bank_exists', ['bank' => $backend]);
         }
 
-        // Every setting of the module is given, required ones present, values on one line,
-        // checked against the module's rules. An optional setting left empty is not written:
-        // woob then takes its own default, and refuses an empty value for a setting whose
-        // default is not empty (boursorama: identity)
-        $params = [];
-        foreach (Woob::moduleFields($module)['fields'] as $field) {
-            $value = self::settingValue($field, $settings);
-            self::checkSetting($field, $value);
-            if ($value !== '' || $field['required']) {
-                $params[$field['key']] = $value;
-            }
-        }
-
+        $params = self::moduleSettings($module, $settings);
         try {
             Woob::addBackend($module, $backend, $params);
         } catch (Exception $e) {
@@ -556,6 +544,99 @@ final class Bank {
         // Replaces the name of a former connection of the same woob name, if any
         self::saveBackendLabel($backend, $label);
         return ['backend' => $backend, 'label' => $label, 'accounts' => $accounts ?? [], 'two_factor' => $accounts === null];
+    }
+
+    /**
+     * Settings of a woob module as sent by the portal, checked: every setting of the module
+     * is given, required ones present, values on one line, checked against the module's
+     * rules. An optional setting left empty is not written: woob then takes its own
+     * default, and refuses an empty value for a setting whose default is not empty
+     * (boursorama: identity).
+     *
+     * @param string $module   The woob module
+     * @param mixed  $settings The settings sent: key => value (anything else: no setting)
+     * @return array<string, string> The settings to write: key => value
+     * @throws Error If a setting is missing or invalid
+     */
+    private static function moduleSettings(string $module, mixed $settings): array
+    {
+        $params = [];
+        foreach (Woob::moduleFields($module)['fields'] as $field) {
+            $value = self::settingValue($field, $settings);
+            self::checkSetting($field, $value);
+            if ($value !== '' || $field['required']) {
+                $params[$field['key']] = $value;
+            }
+        }
+        return $params;
+    }
+
+    /**
+     * Edit the credentials of a connected bank (administrators) without removing it: a
+     * changed password, or a key (CARBURE_SECRET_KEY) lost, the credentials encrypted with
+     * it then unreadable. Every setting of its module is typed again, checked as when the
+     * bank is connected, and replaces those woob keeps (encrypted with the current key, if
+     * any). Its name, its followed accounts and their transactions are kept.
+     *
+     * woob then connects to the bank: if the bank refuses the new credentials, the previous
+     * ones are written back (a typing error does not lose those that worked) and the error
+     * is returned; if it asks a two-factor authentication, the new credentials are kept
+     * (two_factor true), the authentication approved at the next interactive listing or
+     * synchronization.
+     *
+     * @param string $backend  Name of the woob backend (e.g. bnp_2)
+     * @param mixed  $settings The settings of its module (login, password...): key => value
+     *                         (anything else is taken as no setting, as sent by the client)
+     * @return array{backend: string, accounts: list<array<string, mixed>>, two_factor: bool}
+     *               backend, accounts woob lists with the new credentials
+     *               [{bankId, account_number, bank_name, label, balance, currency, followed}],
+     *               two_factor (the bank asks a two-factor authentication)
+     * @throws Error If the bank is unknown, a setting is missing or invalid, or the bank
+     *               refuses the credentials
+     */
+    #[ApiRoute('/bank/backend/credentials', method: 'PUT', admin: true, changes: ['accounts'])]
+    public static function updateCredentials(string $backend, mixed $settings = []): array
+    {
+        $module = self::configuredModule($backend);
+        $params = self::moduleSettings($module, $settings);
+        try {
+            $previous = Woob::updateBackend($module, $backend, $params);
+        } catch (Exception $e) {
+            throw new ApiError($e->getMessage(), 400, 'bank_credentials_not_saved', ['cause' => $e->getMessage()]);
+        }
+
+        try {
+            $accounts = self::discover($backend);
+        } catch (Exception $e) {
+            if (Woob::needsTwoFactor($e->getMessage())) {
+                Logger::info("The bank $backend asks a two-factor authentication with its new credentials");
+                return ['backend' => $backend, 'accounts' => [], 'two_factor' => true];
+            }
+            Woob::restoreBackend($backend, $previous);
+            Logger::warn("The bank $backend refused its new credentials: the previous ones are kept");
+            throw self::refusalError($module, $e->getMessage());
+        }
+        return ['backend' => $backend, 'accounts' => $accounts, 'two_factor' => false];
+    }
+
+    /**
+     * Module of a bank connected in woob.
+     *
+     * @param string $backend Name of the woob backend
+     * @return string The woob module
+     * @throws Error If the backend name is invalid (400) or the bank is not configured in woob (404)
+     */
+    private static function configuredModule(string $backend): string
+    {
+        if (!preg_match(Woob::BACKEND_NAME, $backend)) {
+            throw new ApiError("Invalid bank name (lowercase letters, digits, - and _)", 400, 'bank_name_invalid');
+        }
+        foreach (Woob::listBackends() as $configured) {
+            if ($configured['name'] === $backend && preg_match(Woob::MODULE_NAME, (string)$configured['module'])) {
+                return (string)$configured['module'];
+            }
+        }
+        throw new ApiError("Bank not configured in woob", 404, 'bank_not_configured');
     }
 
     /**

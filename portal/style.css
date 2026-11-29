@@ -10034,6 +10034,53 @@ button.is-busy:not(.btn-confirm-danger):hover {
     color: #1F2937;
 }
 
+/* Read-only member: whether a transaction is checked, shown and not clickable */
+.transaction-check-static {
+    cursor: default;
+}
+
+.transaction-check-static:hover {
+    background: transparent;
+}
+
+.transaction-check-static:hover .material-icons {
+    color: var(--text-secondary);
+}
+
+.transaction-check-static.checked:hover .material-icons {
+    color: var(--success-color);
+}
+
+/* Read-only member: the detail of a transaction as text */
+.transaction-detail-state {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--text-primary);
+    font-size: 14px;
+}
+
+.transaction-detail-state .material-icons {
+    font-size: 20px;
+    color: var(--text-secondary);
+}
+
+.transaction-detail-state.checked .material-icons {
+    color: var(--success-color);
+}
+
+.transaction-detail-comment-text {
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+}
+
+h4.detail-section-title {
+    margin: 0 0 8px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
 /* Bank credentials stored in clear, or encrypted with a lost key (Accounts page,
    administrators): the colors of an error note */
 .bank-credentials-notice {

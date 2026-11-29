@@ -30,11 +30,10 @@ keeps track of what was done).
       Deployment: migration `2026-11-29_category_rule` applied at container start (the code
       works before it, reading the keyword rules; the `/rule` write routes answer 409 until then).
 
-- [ ] **Read-only role (#539), what is left**: the portal still shows the write actions to
-      a read-only member (the API refuses them with a translated message; hide them tab by
-      tab, with e2e); the iOS and Android apps do not know the role (handle the 403
-      `read_only`, hide the write actions); drop `users.is_admin` once every client reads
-      `role`. Deployment: migration `2026-11-28_user_role` applied at container start (the code
+- [ ] **Read-only role (#539), what is left**: the portal hides the write actions from a
+      read-only member (e2e `viewer.spec.js`); left: the iOS and Android apps (separate
+      repositories) do not know the role (handle the 403 `read_only`, hide the write
+      actions); drop `users.is_admin` once every client reads `role`. Deployment: migration `2026-11-28_user_role` applied at container start (the code
       works before it: nobody is read-only until then).
 
 - [ ] **Deployment of the session revocation (#533)**: the migration
@@ -54,16 +53,12 @@ keeps track of what was done).
       token in the URL** back on in the AI agents tab; tokens already pasted in a URL should
       be revoked and created again.
 
-- [ ] **Encryption of the woob credentials (#532), what is left**: edit the credentials of
-      a connected bank without removing it (lost key, changed password); set the key from
-      the YunoHost package (`carbure_ynh`: a generated key outside the data directory);
-      Synology tutorial (environment variable of the container). Production (NAS): add
-      `CARBURE_SECRET_KEY` to the container, keep a copy of the key outside the NAS backups.
-
-- [ ] **Release 1.12.0 — changelog (#391)**: add the `1.12.0` section to `docs/changelog.md`
-      and `docs/changelog.en.md` (features, fixes, migrations to apply: split, tags, insights
-      shown, …); from now on, the upgrade notes of each release go there, not in
-      `docs/installation.md`.
+- [ ] **Encryption of the woob credentials (#532), what is left**: set the key from the
+      YunoHost package (separate repository `carbure_ynh`: a generated key outside the data
+      directory, given to PHP-FPM and woob); later option: a passphrase typed in the portal
+      after each restart, the key kept in memory only. Production (NAS): add
+      `CARBURE_SECRET_KEY` to the container (see `docs/synology.md`), keep a copy of the key
+      outside the NAS backups.
 
 - [ ] **Deployment of the split of transactions (#335)**: the migration
       `2026-10-30_transaction_split` (`bank_transaction.split_of`) is applied at container

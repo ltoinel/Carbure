@@ -32,7 +32,7 @@ class AccessTest extends DatabaseTestCase
     public function testEveryAdministratorRouteRefusesAUser()
     {
         $routes = $this->adminRoutes();
-        $this->assertCount(65, $routes);
+        $this->assertCount(66, $routes);
 
         $this->loginAs(self::USER);
         $this->assertAdminOnly($routes);

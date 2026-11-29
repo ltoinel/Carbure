@@ -52,6 +52,22 @@ test('every tab is readable, buttons on hover included', async ({ adminPage: pag
     expect(problems).toEqual([]);
 });
 
+test('the tabs of a read-only member are readable, the detail of a transaction as text included (#539)', async ({ viewerPage: page }) => {
+    const problems = [];
+    for (const tab of ['tabTransactions', 'tabBudget', 'tabInsights', 'tabTrends', 'tabTags']) {
+        await openTab(page, tr(tab));
+        await expect(page.locator('.tab-button.active')).toContainText(tr(tab));
+        await page.waitForLoadState('networkidle');
+        await page.waitForTimeout(300);
+        problems.push(...await contrastProblems(page, `${tr(tab)} (read-only)`));
+    }
+    await openTab(page, tr('tabTransactions'));
+    await page.locator('.transaction-item').first().getByRole('button', { name: new RegExp(tr('transactionDetail')) }).click();
+    await expect(page.getByRole('dialog', { name: tr('transactionDetail') })).toBeVisible();
+    problems.push(...await contrastProblems(page, `${tr('transactionDetail')} (read-only)`));
+    expect(problems).toEqual([]);
+});
+
 test('the chart of the categories is readable: kinds, chips shown and hidden, hint', async ({ userPage: page }) => {
     const problems = [];
     await openTab(page, tr('tabTrends'));
@@ -374,6 +390,18 @@ test('the menus, modals and the synchronization log are readable', async ({ admi
     problems.push(...await contrastProblems(page, tr('renameBankConnection')));
     await page.keyboard.press('Escape');
     await expect(rename).toHaveCount(0);
+
+    // The credentials of a connected bank typed again (#532): its settings, then an error of the bank
+    await page.getByRole('button', { name: tr('editBankCredentialsOf', { bank: 'BNP Paribas (bnp)' }) }).click();
+    const credentialsTitle = tr('editBankCredentialsTitle', { bank: 'BNP Paribas (bnp)' });
+    const credentials = page.getByRole('dialog', { name: credentialsTitle });
+    await expect(credentials.locator('fieldset.bank-setup input').first()).toBeVisible();
+    await expect(credentials.getByRole('button', { name: tr('bankCredentialsSave') })).toBeEnabled();
+    await credentials.getByRole('button', { name: tr('bankCredentialsSave') }).click();
+    await expect(credentials.locator('fieldset.bank-setup').getByRole('alert')).toBeVisible();
+    problems.push(...await contrastProblems(page, credentialsTitle));
+    await page.keyboard.press('Escape');
+    await expect(credentials).toHaveCount(0);
 
     // Confirmation of the removal of a bank: at rest, then its action running (the
     // request held, its button with a loader), then failed (the error in the modal)

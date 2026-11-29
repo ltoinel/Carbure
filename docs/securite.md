@@ -221,7 +221,8 @@ Le rôle **lecture seule** (un comptable, un adolescent) est appliqué au même 
 l'appel de la méthode : toute route autre que `GET` renvoie `403` (`read_only`), sauf celles
 déclarées `self: true`, qui ne modifient que ce qui appartient à l'appelant. Un test
 parcourt **toutes** les routes de l'API en lecture seule : une nouvelle route qui écrit est
-refusée par défaut. Ce rôle limite les modifications, pas ce qui est visible : un membre
+refusée par défaut. Le portail masque ces modifications à un membre en lecture seule, mais
+le serveur reste la référence. Ce rôle limite les modifications, pas ce qui est visible : un membre
 en lecture seule lit toutes les données du foyer.
 
 Après **5 tentatives de connexion échouées** d'affilée, le compte est **bloqué 24 heures**
@@ -528,7 +529,19 @@ de woob, `clé = valeur` et `clé: valeur`, sont chiffrées.
 | Clé trop courte | Signalée sur la page **Comptes** et dans les journaux ; les synchronisations qui doivent déchiffrer échouent avec la cause, la suppression d'une banque reste possible |
 | Clé absente ou différente | Les banques dont la clé ne lit pas les identifiants sont écartées de woob : les autres continuent de se synchroniser, les leurs échouent avec « The credentials of the bank … cannot be decrypted » ; la page **Comptes** le signale |
 | Outil introuvable | Une synchronisation qui échoue parce que woob ne peut pas lancer `php` ou l'outil (code 126 ou 127) le dit (« woob could not run the command that decrypts… »), sans mettre en cause la clé |
-| Clé perdue | Supprimez les banques dans la page **Comptes** puis reconnectez-les : les transactions sont conservées |
+| Clé perdue | Modifiez les identifiants de chaque banque concernée (voir ci-dessous) : ils sont chiffrés avec la clé actuelle, la banque, ses comptes suivis et ses transactions sont conservés |
+
+**Modifier les identifiants d'une banque.** Mot de passe changé auprès de la banque, ou
+clé perdue : dans la page **Comptes**, le bouton **Modifier les identifiants** (icône
+clé) d'une banque connectée demande à nouveau **tous** les paramètres de son module
+(identifiant, mot de passe…). Aucun n'est affiché : Carbure ne relit jamais les
+identifiants que woob conserve. Ils remplacent ceux de la banque dans le fichier de woob
+(chiffrés si une clé est donnée, à la même place, le fichier remplacé d'un coup) ; son
+nom, ses comptes suivis et leurs transactions sont conservés. woob se connecte alors à la
+banque : si elle refuse les nouveaux identifiants, les précédents sont remis et l'erreur
+s'affiche ; si elle demande une authentification forte, ils sont gardés et
+l'authentification se valide à la prochaine synchronisation. Route :
+`PUT /api/bank/backend/credentials` ([API](api.md)).
 
 **Limites.**
 

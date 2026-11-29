@@ -55,7 +55,7 @@ signed-in member reads all the household data (see
 | Profile | Tabs |
 |---|---|
 | **User** | Transactions, Budget, Insights, Trends, Tags; **AI agent** and **My profile** in the user menu |
-| **Read-only** | The same tabs as the user, for consultation: the server refuses their changes to the household data (message "Your account is read-only"). They manage their own profile, two-factor authentication, devices and access tokens. A **Read-only** badge next to their name is a reminder |
+| **Read-only** | The same tabs as the user, for consultation: the portal offers them no change to the household data (no entry, import, selection, checking, categorization, date, comment, tags or split of a transaction; no budget, copy of the previous month, tag, or insight added, moved or hidden) and the detail of a transaction is shown as text. The server refuses those changes anyway (message "Your account is read-only"). They manage their own profile, two-factor authentication, devices, notifications, access tokens and insight alerts. A **Read-only** badge next to their name is a reminder |
 | **Administrator** | In addition: Rules, Accounts, and the **Administration** menu (Users, Categories, Sync, Mobile push, AI agent, Logs, Settings, Backup, Purge, API); adding and editing insights; enabling the MCP server; database update |
 
 The administration pages (Rules, Categories, Accounts, Users) and the
@@ -468,7 +468,13 @@ accounts; it has no synchronization button.
        without closing the window, then the accounts appear.
     2. **Connected banks**: each connection (woob backend) shows its name (or else
        the bank's) and its name in woob; the pencil button **renames** it (an empty
-       name restores the bank's); the trash **removes** it, after confirmation
+       name restores the bank's); the key button **edits its credentials** without
+       removing it (password changed, encryption key lost): the connection window opens on
+       its module, asks all its settings again (none is shown) and woob connects to it; if
+       the bank refuses them, its message is shown and the previous credentials are kept,
+       otherwise its name, its followed accounts and their transactions are kept (see
+       [Security](securite.md#chiffrement-des-identifiants-bancaires)); the trash
+       **removes** it, after confirmation
        in a portal window: woob forgets its credentials and its followed accounts are no longer
        followed (their transactions are kept). The window stays open, its button
        showing "Removing…", until woob has removed the connection;

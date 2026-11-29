@@ -79,6 +79,19 @@ test('axe: every tab of a user', async ({ userPage: page }) => {
     expect(await everyTab(page, USER_TABS, axeViolations)).toEqual([]);
 });
 
+test('axe: every tab of a read-only member, the detail of a transaction as text, at 320 CSS px too (#539)', async ({ viewerPage: page }) => {
+    const problems = await everyTab(page, USER_TABS, axeViolations);
+    await openTab(page, tr('tabTransactions'));
+    await page.locator('.transaction-item').first().getByRole('button', { name: new RegExp(tr('transactionDetail')) }).click();
+    await expect(page.getByRole('dialog', { name: tr('transactionDetail') })).toBeVisible();
+    problems.push(...await axeViolations(page, 'read-only transaction detail'));
+    await page.keyboard.press('Escape');
+
+    await page.setViewportSize({ width: 320, height: 256 });
+    problems.push(...await everyTab(page, USER_TABS, reflowProblems));
+    expect(problems).toEqual([]);
+});
+
 test('axe: the menus and the modals', async ({ adminPage: page, api }) => {
     const problems = [];
 
@@ -189,6 +202,18 @@ test('axe: the menus and the modals', async ({ adminPage: page, api }) => {
     problems.push(...await axeViolations(page, tr('renameBankConnection')));
     await page.keyboard.press('Escape');
     await expect(rename).toHaveCount(0);
+
+    // The credentials of a connected bank typed again (#532): its settings, then an error of the bank
+    await page.getByRole('button', { name: tr('editBankCredentialsOf', { bank: 'BNP Paribas (bnp)' }) }).click();
+    const credentialsTitle = tr('editBankCredentialsTitle', { bank: 'BNP Paribas (bnp)' });
+    const credentials = page.getByRole('dialog', { name: credentialsTitle });
+    await expect(credentials.locator('fieldset.bank-setup input').first()).toBeVisible();
+    await expect(credentials.getByRole('button', { name: tr('bankCredentialsSave') })).toBeEnabled();
+    await credentials.getByRole('button', { name: tr('bankCredentialsSave') }).click();
+    await expect(credentials.locator('fieldset.bank-setup').getByRole('alert')).toBeVisible();
+    problems.push(...await axeViolations(page, credentialsTitle));
+    await page.keyboard.press('Escape');
+    await expect(credentials).toHaveCount(0);
 
     await page.locator('.account-item').filter({ hasText: 'fail@bank' }).getByRole('button', { name: tr('syncAccount') }).click();
     await expect(page.locator('.sync-status')).toContainText(tr('syncStatus_error'));

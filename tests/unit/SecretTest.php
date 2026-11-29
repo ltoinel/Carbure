@@ -519,4 +519,58 @@ class SecretTest extends TestCase
         $this->expectExceptionMessage('Invalid setting password');
         Woob::addBackend('bnp', 'mybnp', ['password' => '`cat /etc/passwd`']);
     }
+
+    public function testTheCredentialsOfABankAreEditedAfterALostKey()
+    {
+        // Connected with a key since lost, beside a bank encrypted with the current key
+        $this->keys(self::OTHER);
+        Woob::addBackend('bnp', 'mybnp', ['login' => 'jdoe', 'password' => 'lost']);
+        $this->keys(self::KEY);
+        Woob::addBackend('cic', 'mycic', ['password' => 'hunter2']);
+        $cic = array_slice($this->lines(), 5);
+        $this->assertSame(['mybnp'], Woob::unreadableBackends());
+
+        // Typed again: encrypted with the current key, at the same place, the bank readable again
+        $previous = Woob::updateBackend('bnp', 'mybnp', ['login' => 'jdoe', 'password' => 'n3w;p@ss']);
+        $this->assertStringStartsWith("[mybnp]\n_module = bnp\nlogin = `", $previous);
+        [$section, $module, $login, $password] = $this->lines();
+        $this->assertSame(['[mybnp]', '_module = bnp'], [$section, $module]);
+        $this->assertSame([0, 'jdoe'], $this->runSetting($login));
+        $this->assertSame([0, 'n3w;p@ss'], $this->runSetting($password));
+        $this->assertStringNotContainsString('n3w', (string)file_get_contents(Woob::backendsFile()));
+        $this->assertSame($cic, array_slice($this->lines(), 5));
+        $this->assertSame([], Woob::unreadableBackends());
+
+        // Written back as it was (the bank refused the new ones)
+        Woob::restoreBackend('mybnp', $previous);
+        $this->assertSame(['mybnp'], Woob::unreadableBackends());
+        $this->assertSame($cic, array_slice($this->lines(), 5));
+    }
+
+    public function testTheCredentialsOfABankAreEditedInClearWithoutAKey()
+    {
+        $this->keys(null);
+        file_put_contents(Woob::backendsFile(), "[bnp]\n_module = bnp\n_proxy: none\nlogin = old\npassword = old\n");
+        Woob::updateBackend('bnp', 'bnp', ['login' => 'jdoe', 'password' => 'hunter2']);
+        // What woob keeps for itself stays
+        $this->assertSame("[bnp]\n_module = bnp\n_proxy: none\nlogin = jdoe\npassword = hunter2\n", file_get_contents(Woob::backendsFile()));
+    }
+
+    public function testEditedCredentialsBetweenBackquotesAreStillRefused()
+    {
+        $this->keys(self::KEY);
+        Woob::addBackend('bnp', 'mybnp', ['password' => 'hunter2']);
+        $before = file_get_contents(Woob::backendsFile());
+        try {
+            Woob::updateBackend('bnp', 'mybnp', ['password' => '`cat /etc/passwd`']);
+            $this->fail('Written');
+        } catch (Exception $e) {
+            $this->assertSame('woob could not update the bank: Invalid setting password', $e->getMessage());
+        }
+        $this->assertSame($before, file_get_contents(Woob::backendsFile()));
+
+        // A bank that is not in the file: nothing written
+        $this->expectExceptionMessage('woob could not update the bank: Backend "other" is not in the file of the banks');
+        Woob::updateBackend('bnp', 'other', ['password' => 'hunter2']);
+    }
 }

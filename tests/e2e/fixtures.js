@@ -3,6 +3,7 @@
 // - an uncaught error in the page fails the test;
 // - the confirmation dialogs (delete...) are accepted;
 // - adminPage / userPage: the portal opened by a logged-in user (session cookie from the API);
+// - viewerPage: the portal of marie made a read-only member (role viewer) by the administrator;
 // - api: requests to the API as the administrator, to check what was saved.
 const base = require('@playwright/test');
 const fs = require('fs');
@@ -74,6 +75,19 @@ async function openPortal(page, user) {
 }
 
 /**
+ * Makes a user of the data set a read-only member (role viewer), as the administrator does
+ * in Administration > Users
+ * @param {import('@playwright/test').APIRequestContext} api - Requests as the administrator
+ * @param {string} user - Key of USERS
+ */
+async function makeViewer(api, user) {
+    const users = await (await api.get('/api/user')).json();
+    const id = users.find(u => u.username === USERS[user].username).id;
+    const response = await api.put('/api/user', { data: { id: Number(id), role: 'viewer' } });
+    base.expect(response.ok(), await response.text()).toBeTruthy();
+}
+
+/**
  * JWT of the session cookie of the portal (HttpOnly: read from the browser, never by the page)
  * @param {import('@playwright/test').Page} page
  * @returns {Promise<string|undefined>}
@@ -103,6 +117,12 @@ const test = base.test.extend({
     },
 
     userPage: async ({ page }, use) => {
+        await openPortal(page, 'marie');
+        await use(page);
+    },
+
+    viewerPage: async ({ page, api }, use) => {
+        await makeViewer(api, 'marie');
         await openPortal(page, 'marie');
         await use(page);
     },
@@ -275,4 +295,4 @@ async function chooseLanguage(page, from, to) {
     await base.expect(page.locator('.tabs').getByRole('button', { name: tr('tabTransactions', {}, to), exact: true })).toBeVisible();
 }
 
-module.exports = { test, expect: base.expect, USERS, openPortal, sessionCookie, openTab, clickMainTab, tr, pickCategory, euros, currentMonth, offerBudgetCopy, escapeRegExp, woobFile, trustWoobRepository, chooseLanguage, asDemoInstance };
+module.exports = { test, expect: base.expect, USERS, openPortal, makeViewer, sessionCookie, openTab, clickMainTab, tr, pickCategory, euros, currentMonth, offerBudgetCopy, escapeRegExp, woobFile, trustWoobRepository, chooseLanguage, asDemoInstance };

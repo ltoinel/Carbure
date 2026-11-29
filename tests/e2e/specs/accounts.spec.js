@@ -453,6 +453,42 @@ test('renames a connected bank', async ({ adminPage: page }) => {
     await expect(connection.locator('.account-name')).toHaveText('BNP Paribas');
 });
 
+test('edits the credentials of a connected bank, keeping it and its accounts (#532)', async ({ adminPage: page }) => {
+    // The file of the banks woob reads: bnp with credentials encrypted with a lost key
+    const backends = woobFile('carbure-fake-woob-backends');
+    const lost = '[bnp]\n_module = bnp\nlogin = `"${CARBURE_SECRET_TOOL:-carbure-secret}" v1:AAAA`\n\n[cic_pro]\n_module = cic\nlogin = jdoe\n';
+    fs.writeFileSync(backends, lost, { mode: 0o600 });
+    await openTab(page, tr('tabAccounts'));
+    const connection = page.locator('.bank-connection').filter({ has: page.locator('code', { hasText: /^bnp$/ }) });
+    await connection.getByRole('button', { name: tr('editBankCredentialsOf', { bank: 'BNP Paribas (bnp)' }) }).click();
+
+    // The settings of its module, all asked again, none shown; no other bank to choose
+    const modal = page.getByRole('dialog', { name: tr('editBankCredentialsTitle', { bank: 'BNP Paribas (bnp)' }) });
+    await expect(modal.getByText(tr('editBankCredentialsHelp'))).toBeVisible();
+    await expect(modal.getByLabel(new RegExp(tr('connectBankModule')))).toHaveCount(0);
+    await expect(modal.getByLabel(tr('bankConnectionLabel'))).toHaveCount(0);
+    const setup = modal.locator('fieldset.bank-setup');
+    await expect(setup.getByLabel('Numéro client *')).toHaveValue('');
+    await expect(setup.getByLabel('Code secret *')).toHaveAttribute('type', 'password');
+
+    // Refused by the bank: the error in the modal, the previous credentials kept
+    await setup.getByLabel('Numéro client *').fill('wrong');
+    await setup.getByLabel('Code secret *').fill('123456');
+    await modal.getByRole('button', { name: tr('bankCredentialsSave') }).click();
+    await expect(setup.getByRole('alert')).toContainText('Identifiant ou mot de passe incorrect');
+    expect(fs.readFileSync(backends, 'utf8')).toBe(lost);
+
+    // Accepted: written in place of the previous ones, the bank and its accounts kept
+    await setup.getByLabel('Numéro client *').fill('12345678');
+    await modal.getByRole('button', { name: tr('bankCredentialsSave') }).click();
+    await expect(page.locator('.toast')).toHaveText(tr('bankCredentialsSaved'));
+    await expect(modal).toHaveCount(0);
+    expect(fs.readFileSync(backends, 'utf8')).toBe('[bnp]\n_module = bnp\nlogin = 12345678\npassword = 123456\nrotating_password = n\nwebsite = pp\n\n'
+        + '[cic_pro]\n_module = cic\nlogin = jdoe\n');
+    await expect(page.locator('.bank-connection')).toHaveCount(2);
+    await expect(account(page, 'DEMO0000001@bnp')).toBeVisible();
+});
+
 test('removes a connected bank, with its followed accounts', async ({ adminPage: page }) => {
     await openTab(page, tr('tabAccounts'));
     await expect(page.locator('.bank-connection')).toHaveCount(2);

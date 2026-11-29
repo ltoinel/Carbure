@@ -197,6 +197,7 @@ class ApiResolverTest extends TestCase
         'POST /user/unlock' => 'admin',
         'PUT /bank' => 'admin',
         'PUT /bank/backend' => 'admin',
+        'PUT /bank/backend/credentials' => 'admin',
         'PUT /budget/trends/charts' => 'admin',
         'PUT /category' => 'admin',
         'PUT /category/keyword' => 'admin',

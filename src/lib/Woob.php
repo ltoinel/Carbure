@@ -916,6 +916,117 @@ final class Woob {
     }
 
     /**
+     * Replace the settings of a backend already in the configuration file of woob (its
+     * credentials typed again: changed password, key lost), written as addBackend() writes
+     * them (encrypted when a key is configured, refused on more than one line or between
+     * backquotes). The settings woob keeps for itself (names starting with "_", other than
+     * "_module") are kept. The file is replaced at once, locked meanwhile.
+     *
+     * @param string $module  The woob module of the backend
+     * @param string $backend The backend name
+     * @param array<string, string> $params The settings: key => value
+     * @return string The previous section, to write it back (restoreBackend())
+     * @throws Exception If the backend is not in the file, or a setting or the file cannot be written
+     * @throws Error If the woob repository must be trusted first (409)
+     */
+    public static function updateBackend(string $module, string $backend, array $params): string
+    {
+        // Same checks as before running woob (repository trusted, file readable by its owner only)
+        self::path();
+        $previous = '';
+        // The settings are not logged: they contain the bank credentials
+        try {
+            $section = self::backendSection($module, $backend, $params);
+            $file = self::backendsFile();
+            $missing = "Backend \"$backend\" is not in the file of the banks";
+            $found = self::lockedBackends($file, false, function (string $content) use ($file, $backend, $section, $missing, &$previous): void {
+                $old = self::sectionContents($content)[$backend] ?? null;
+                if ($old === null) {
+                    throw new Exception($missing);
+                }
+                $previous = "[$backend]\n$old";
+                self::replaceBackends($file, self::withSection($content, $backend, self::withInternalSettings($section, $previous)));
+            });
+            if (!$found) {
+                throw new Exception($missing);
+            }
+        } catch (Exception $e) {
+            Logger::error("woob could not update the backend $backend ($module)");
+            throw new Exception("woob could not update the bank: " . $e->getMessage());
+        }
+        Logger::info("woob: credentials of the bank $backend updated");
+        return $previous;
+    }
+
+    /**
+     * Write back the section of a backend as it was before updateBackend() (the bank refused
+     * the new credentials): the credentials that worked are not lost to a typing error.
+     *
+     * @param string $backend The backend name
+     * @param string $section The previous section, as returned by updateBackend()
+     * @return void
+     */
+    public static function restoreBackend(string $backend, string $section): void
+    {
+        try {
+            $file = self::backendsFile();
+            self::lockedBackends($file, false, function (string $content) use ($file, $backend, $section): void {
+                if (in_array($backend, self::sections($content), true)) {
+                    self::replaceBackends($file, self::withSection($content, $backend, $section));
+                }
+            });
+        } catch (Exception $e) {
+            Logger::error("woob: the previous credentials of the bank $backend could not be written back: " . $e->getMessage());
+        }
+    }
+
+    /**
+     * A new section of a backend with the settings woob keeps for itself in its previous
+     * one (names starting with "_", other than "_module"), after its module.
+     *
+     * @param string $section  The new section ("[name]\n_module = ...\n...")
+     * @param string $previous The previous section
+     * @return string
+     */
+    private static function withInternalSettings(string $section, string $previous): string
+    {
+        preg_match_all('/^_(?!module\b)[A-Za-z0-9_]+[ \t]*[=:].*$/m', $previous, $matches);
+        if ($matches[0] === []) {
+            return $section;
+        }
+        $lines = explode("\n", $section, 3);
+        return "$lines[0]\n$lines[1]\n" . implode("\n", array_map('rtrim', $matches[0])) . "\n" . $lines[2];
+    }
+
+    /**
+     * A configuration file of woob with the section of a backend replaced, at its place.
+     *
+     * @param string $content The content of the file
+     * @param string $backend The backend name
+     * @param string $section The new section ("[name]\n...")
+     * @return string
+     */
+    private static function withSection(string $content, string $backend, string $section): string
+    {
+        $kept = [];
+        $inSection = false;
+        foreach (explode("\n", $content) as $line) {
+            if (preg_match('/^\[(.+)\][ \t]*\r?$/', $line, $m)) {
+                $inSection = $m[1] === $backend;
+                if ($inSection) {
+                    // Ends with an empty line, as woob writes it
+                    $kept[] = rtrim($section, "\n") . "\n";
+                }
+            }
+            if (!$inSection) {
+                $kept[] = $line;
+            }
+        }
+        $content = implode("\n", $kept);
+        return str_ends_with($content, "\n") ? $content : "$content\n";
+    }
+
+    /**
      * Names of the sections (backends) of a configuration file of woob.
      *
      * @param string $content The content of the file

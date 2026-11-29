@@ -54,6 +54,17 @@ export function isLoopbackUrl(url) {
     return host === 'localhost' || host.endsWith('.localhost') || /^127\./.test(host) || host === '[::1]';
 }
 
+/**
+ * Whether a user is a read-only member (role viewer): the portal hides the actions that
+ * write the household data, the API refuses them anyway (403 read_only). An administrator
+ * is never read-only, whatever an inconsistent role says
+ * @param {Object|null} user - User as returned by the API (role, is_admin)
+ * @returns {boolean}
+ */
+export function isReadOnlyUser(user) {
+    return !!(user && !Number(user.is_admin) && user.role === 'viewer');
+}
+
 /** Sub-tabs of the profile page, in their order */
 export const PROFILE_TABS = [
     { key: 'profile', icon: 'person', label: 'profileTabProfile' },
@@ -186,11 +197,12 @@ export function createProfileModule(getApiService) {
             },
 
             /**
-             * Read-only member (role viewer): the API refuses what he would write of the household data
+             * Read-only member (role viewer): the API refuses what he would write of the household
+             * data, so every such action is hidden from him (the server stays the reference)
              * @returns {boolean}
              */
             isViewer() {
-                return !!(this.currentUser && !Number(this.currentUser.is_admin) && this.currentUser.role === 'viewer');
+                return isReadOnlyUser(this.currentUser);
             },
 
             /**

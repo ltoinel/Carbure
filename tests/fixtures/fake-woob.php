@@ -60,16 +60,24 @@ function fake_woob_file(string $name): string
 $account = $argv[3] ?? '';
 
 /**
- * The backend added last in the configuration file of the backends, like woob reads it
+ * A backend of the configuration file of the backends, like woob reads it: the one asked
+ * when it is in the file (its credentials edited in place), else the one added last
  *
+ * @param string|null $backend The backend asked (bank list -b), null for the last one
  * @return array{backend: string, module: string, params: array<string, string>}|null
  */
-function fake_woob_added(): ?array
+function fake_woob_added(?string $backend = null): ?array
 {
     $file = getenv('WOOB_BACKENDS') ?: fake_woob_file('backends');
     $sections = is_file($file) ? parse_ini_file($file, true, INI_SCANNER_RAW) : [];
     if (!$sections) {
         return null;
+    }
+    if ($backend !== null && isset($sections[$backend])) {
+        $params = $sections[$backend];
+        $module = $params['_module'] ?? '';
+        unset($params['_module']);
+        return ['backend' => $backend, 'module' => $module, 'params' => $params];
     }
     $params = end($sections);
     $module = $params['_module'] ?? '';
@@ -217,7 +225,7 @@ if (($argv[1] ?? '') === 'config') {
 if (($argv[1] ?? '') === 'bank' && $type === 'list') {
     $index = array_search('-b', $argv);
     // Without -b: the backend added last (or bnp)
-    $added = fake_woob_added();
+    $added = fake_woob_added($index === false ? null : $argv[$index + 1]);
     $backend = $index === false ? ($added['backend'] ?? 'bnp') : $argv[$index + 1];
     // A bank added with the login "wrong": the bank refuses the connection
     if ($backend === ($added['backend'] ?? null) && ($added['params']['login'] ?? '') === 'wrong') {
