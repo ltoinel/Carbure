@@ -241,9 +241,52 @@ final class Bank {
             throw new ApiError("This account is already followed", 409, 'account_already_followed');
         }
 
-        Db::execute("UPDATE bank_account SET account_number = ?, bank_name = ?, label = ? WHERE id = ?", "sssi", $account_number, $bank_name, $label, $id);
+        $db = Db::getConnection();
+        $db->begin_transaction();
+        try {
+            Db::execute("UPDATE bank_account SET account_number = ?, bank_name = ?, label = ? WHERE id = ?", "sssi", $account_number, $bank_name, $label, $id);
+            self::moveTransactions((string)$account['account_number'], (string)$account['bank_name'], $account_number, $bank_name);
+            $db->commit();
+        } catch (Throwable $e) {
+            $db->rollback();
+            throw $e;
+        }
 
         return ['id' => $id, 'bankId' => "$account_number@$bank_name", 'account_number' => $account_number, 'bank_name' => $bank_name, 'label' => $label, 'user_id' => $userId];
+    }
+
+    /**
+     * The transactions of an account follow it when its number or its bank changes (#565):
+     * left with the old number, which no account has any more, they would be the same
+     * transaction as one of any other account (Transaction::sameAccount()) and hide it
+     * at the next synchronization or import. Those already saved under the new number
+     * (same UUID) are left as they are; so are the transactions of the old number when
+     * another account of the household still has it. The deleted transactions follow too.
+     *
+     * @param string $oldNumber The previous number of the account
+     * @param string $oldBank   The previous bank of the account
+     * @param string $newNumber The new number
+     * @param string $newBank   The new bank
+     * @return void
+     */
+    private static function moveTransactions(string $oldNumber, string $oldBank, string $newNumber, string $newBank): void
+    {
+        if (($oldNumber === $newNumber && $oldBank === $newBank) || $oldNumber === '' || !Transaction::accountReady()) {
+            return;
+        }
+        if (Db::queryOne("SELECT id FROM bank_account WHERE account_number = ? AND bank_name = ?", "ss", $oldNumber, $oldBank)) {
+            return;
+        }
+        // A transaction of a file imported without its bank has the number only
+        $moved = Db::execute("UPDATE bank_transaction t
+                LEFT JOIN bank_transaction known ON known.uuid = t.uuid AND known.account_number = ?
+                SET t.account_number = ?, t.bank_name = ?
+                WHERE t.account_number = ? AND (t.bank_name = ? OR t.bank_name IS NULL) AND known.id IS NULL",
+            "sssss", $newNumber, $newNumber, $newBank, $oldNumber, $oldBank)->affected_rows;
+        Db::execute("UPDATE IGNORE bank_transaction_deleted SET account_number = ? WHERE account_number = ?", "ss", $newNumber, $oldNumber);
+        if ($moved > 0) {
+            Logger::info("Account $oldNumber@$oldBank renamed $newNumber@$newBank: $moved transaction(s) moved with it");
+        }
     }
 
     /**

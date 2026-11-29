@@ -61,6 +61,45 @@ class BankTest extends DatabaseTestCase
         $this->assertCount($before, Bank::accounts());
     }
 
+    public function testTheTransactionsFollowTheAccountWhenItsNumberChanges()
+    {
+        // Left with the old number, they would be the same transaction as one of any
+        // other account and hide it at the next import (#565)
+        $this->loginAs(self::ADMIN);
+        $account = Bank::create('222', 'bnp');
+        $insert = "INSERT INTO bank_transaction (uuid, date, rdate, type, label, category, amount, pointed, bank_name, account_number, user)
+                   VALUES (?, '2026-11-02', '2026-11-02', 1, ?, 0, -10, 0, ?, ?, ?)";
+        Db::execute($insert, "ssssi", 'synced', 'SYNCED', 'bnp', '222', self::ADMIN);
+        // Imported from a file without its bank
+        Db::execute($insert, "ssssi", 'imported', 'IMPORTED', null, '222', self::ADMIN);
+        // Already saved under the new number: kept as they are
+        Db::execute($insert, "ssssi", 'both', 'OLD', 'bnp', '222', self::ADMIN);
+        Db::execute($insert, "ssssi", 'both', 'NEW', 'bnp', '333', self::ADMIN);
+        // Another bank with the same number: not this account
+        Db::execute($insert, "ssssi", 'other-bank', 'OTHER', 'cic', '222', self::ADMIN);
+        Db::query("INSERT INTO bank_transaction_deleted (uuid, account_number) VALUES ('gone', '222'), ('everywhere', '')");
+
+        Bank::update($account['id'], '333', 'bnp');
+
+        $rows = Db::select("SELECT label, bank_name, account_number FROM bank_transaction
+                            WHERE uuid IN ('synced', 'imported', 'both', 'other-bank') ORDER BY label")->fetch_all(MYSQLI_ASSOC);
+        $this->assertSame([
+            ['label' => 'IMPORTED', 'bank_name' => 'bnp', 'account_number' => '333'],
+            ['label' => 'NEW', 'bank_name' => 'bnp', 'account_number' => '333'],
+            ['label' => 'OLD', 'bank_name' => 'bnp', 'account_number' => '222'],
+            ['label' => 'OTHER', 'bank_name' => 'cic', 'account_number' => '222'],
+            ['label' => 'SYNCED', 'bank_name' => 'bnp', 'account_number' => '333'],
+        ], $rows);
+        $this->assertSame(['everywhere' => '', 'gone' => '333'],
+            array_column(Db::select("SELECT uuid, account_number FROM bank_transaction_deleted
+                                     WHERE uuid IN ('gone', 'everywhere') ORDER BY uuid")->fetch_all(MYSQLI_ASSOC), 'account_number', 'uuid'));
+
+        // Only the label changed: nothing moved
+        Bank::update($account['id'], '333', 'bnp', 'Joint');
+        $this->assertSame(3, (int)Db::queryOne("SELECT COUNT(*) AS n FROM bank_transaction
+                                                 WHERE account_number = '333' AND uuid IN ('synced', 'imported', 'both')", "")['n']);
+    }
+
     public function testLabel()
     {
         $this->loginAs(self::ADMIN);
