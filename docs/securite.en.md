@@ -220,7 +220,8 @@ The **read-only** role (an accountant, a teenager) is enforced at the same place
 the method is called: every route other than `GET` returns `403` (`read_only`), except
 those declared `self: true`, which only change what belongs to the caller. A test walks
 **every** route of the API as a read-only member: a new route that writes is refused by
-default. This role limits the changes, not what is visible: a read-only member reads all
+default. The portal hides those changes from a read-only member, but the server stays the
+reference. This role limits the changes, not what is visible: a read-only member reads all
 the household data.
 
 After **5 failed sign-in attempts** in a row, the account is **locked for 24 hours**

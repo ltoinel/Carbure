@@ -636,6 +636,8 @@
                                         <span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span>
                                         <span class="toggle-label">{{ t('uncategorizedCount', { count: uncategorizedCount }) }}</span>
                                     </label>
+                                    <!-- Selection, import and entry by hand write the household data: not for a read-only member -->
+                                    <template v-if="!isViewer">
                                     <button type="button" class="btn-secondary btn-manual-add btn-select" @click="toggleTransactionSelection"
                                             :aria-pressed="selectingTransactions ? 'true' : 'false'" :title="t('tagSelectHelp')">
                                         <span class="material-icons" aria-hidden="true">{{ selectingTransactions ? 'close' : 'checklist' }}</span><span class="btn-label">{{ selectingTransactions ? t('tagSelectStop') : t('tagSelect') }}</span>
@@ -647,6 +649,7 @@
                                     <button type="button" class="btn-add btn-add-icon" @click="openManualTransaction" :title="t('manualTransactionTitle')" :aria-label="t('manualTransactionTitle')">
                                         <span class="material-icons" aria-hidden="true">add</span>
                                     </button>
+                                    </template>
                                 </div>
                             </div>
                             <!-- Recurring series of the month, a bar like the selection one (#465): folded, their
@@ -680,7 +683,7 @@
                             </section>
                             <!-- Selection of transactions: one tag added to all of them, or all of them deleted; their
                                  category changes from the picker of one of them, in the list -->
-                            <div v-if="selectingTransactions" class="tag-selection-bar" role="region" :aria-label="t('tagSelect')">
+                            <div v-if="selectingTransactions && !isViewer" class="tag-selection-bar" role="region" :aria-label="t('tagSelect')">
                                 <span class="tag-selection-count" aria-live="polite">{{ t('tagSelected', { count: selectedTransactionIds.length }) }}</span>
                                 <button type="button" class="btn-secondary selection-all" @click="toggleSelectAll" :disabled="displayedTransactions.length === 0"
                                         :aria-pressed="allDisplayedSelected ? 'true' : 'false'">
@@ -739,12 +742,17 @@
                                     <input v-if="selectingTransactions" type="checkbox" class="transaction-select"
                                            :checked="selectedTransactionIds.includes(Number(transaction.id))" @change="toggleSelectedTransaction(transaction)"
                                            :aria-label="t('tagSelectTransaction', { label: transaction.label })" />
-                                    <button class="transaction-check" @click="toggleTransactionPointed(transaction)"
+                                    <!-- A read-only member sees the state only, nothing to click -->
+                                    <button v-if="!isViewer" class="transaction-check" @click="toggleTransactionPointed(transaction)"
                                             :class="{ checked: Number(transaction.pointed) }"
                                             :title="Number(transaction.pointed) ? t('uncheckTransaction') : t('checkTransaction')"
                                             :aria-pressed="Number(transaction.pointed) ? 'true' : 'false'" :aria-label="Number(transaction.pointed) ? t('uncheckTransaction') : t('checkTransaction')">
                                         <span class="material-icons" aria-hidden="true">{{ Number(transaction.pointed) ? 'check_circle' : 'radio_button_unchecked' }}</span>
                                     </button>
+                                    <span v-else class="transaction-check transaction-check-static" :class="{ checked: Number(transaction.pointed) }" role="img"
+                                          :aria-label="Number(transaction.pointed) ? t('transactionChecked') : t('transactionNotChecked')" :title="Number(transaction.pointed) ? t('transactionChecked') : t('transactionNotChecked')">
+                                        <span class="material-icons" aria-hidden="true">{{ Number(transaction.pointed) ? 'check_circle' : 'radio_button_unchecked' }}</span>
+                                    </span>
                                     <div class="transaction-icon" :class="transactionCategory(transaction) ? '' : 'type-' + transaction.type" :style="transactionIconStyle(transaction)">
                                         <span class="material-icons" aria-hidden="true">{{ transactionIcon(transaction) }}</span>
                                     </div>
@@ -781,7 +789,7 @@
                                                          :model-value="isUncategorized(transaction) ? '' : Number(transaction.category)" :categories="ruleCategories" :t="t" :amount="transaction.amount"
                                                          :placeholder="t('chooseCategory')" :icon-for="categoryIcon" :color-for="categoryColor"
                                                          @update:model-value="categorizeSelectedTransactions($event)"></category-picker>
-                                        <category-picker v-else-if="isUncategorized(transaction) && ruleCategoryOptions.length > 0" compact
+                                        <category-picker v-else-if="isUncategorized(transaction) && ruleCategoryOptions.length > 0 && !isViewer" compact
                                                          model-value="" :categories="ruleCategories" :t="t" :placeholder="t('chooseCategory')" :amount="transaction.amount"
                                                          :icon-for="categoryIcon" :color-for="categoryColor"
                                                          @update:model-value="categorizeTransaction(transaction, $event)"></category-picker>
@@ -799,7 +807,8 @@
                         <div class="empty-state">
                             <div class="material-icons" aria-hidden="true">inbox</div>
                             <p>{{ t('emptyMessage') }}</p>
-                            <!-- Also without a synchronized account: a statement file is enough -->
+                            <!-- Also without a synchronized account: a statement file is enough (not for a read-only member) -->
+                            <template v-if="!isViewer">
                             <p class="empty-state-hint">{{ t('emptyImportHint') }}</p>
                             <button type="button" class="btn-secondary btn-import" @click="openImport" :title="t('importTitle')">
                                 <span class="material-icons" aria-hidden="true">upload_file</span>{{ t('importButton') }}
@@ -807,6 +816,7 @@
                             <button type="button" class="btn-secondary btn-manual-add" @click="openManualTransaction" :title="t('manualTransactionTitle')">
                                 <span class="material-icons" aria-hidden="true">add</span>{{ t('manualTransactionButton') }}
                             </button>
+                            </template>
                         </div>
                     </div>
                 </div>
@@ -825,7 +835,7 @@
                             </button>
                         </div>
                         <!-- Copy the budgets of the previous month: offered when the month has none and the previous one has some -->
-                        <button v-if="budgetView === 'budgets' && budgetCopyOffered" class="btn-secondary budget-copy-button" @click="openCopyModal">
+                        <button v-if="budgetView === 'budgets' && budgetCopyOffered && !isViewer" class="btn-secondary budget-copy-button" @click="openCopyModal">
                             <span class="material-icons" aria-hidden="true">content_copy</span>
                             {{ copyButtonLabel }}
                         </button>
@@ -874,11 +884,16 @@
                                 <div class="transactions-list">
                                     <div v-for="transaction in flowTransactions" :key="transaction.id" class="transaction-item"
                                          :class="{ unchecked: !Number(transaction.pointed) }">
-                                        <button class="transaction-check" @click="toggleTransactionPointed(transaction)"
+                                        <!-- A read-only member sees the state only, nothing to click -->
+                                        <button v-if="!isViewer" class="transaction-check" @click="toggleTransactionPointed(transaction)"
                                                 :class="{ checked: Number(transaction.pointed) }"
                                                 :title="Number(transaction.pointed) ? t('uncheckTransaction') : t('checkTransaction')" :aria-label="Number(transaction.pointed) ? t('uncheckTransaction') : t('checkTransaction')">
                                             <span class="material-icons" aria-hidden="true">{{ Number(transaction.pointed) ? 'check_circle' : 'radio_button_unchecked' }}</span>
                                         </button>
+                                        <span v-else class="transaction-check transaction-check-static" :class="{ checked: Number(transaction.pointed) }" role="img"
+                                              :aria-label="Number(transaction.pointed) ? t('transactionChecked') : t('transactionNotChecked')" :title="Number(transaction.pointed) ? t('transactionChecked') : t('transactionNotChecked')">
+                                            <span class="material-icons" aria-hidden="true">{{ Number(transaction.pointed) ? 'check_circle' : 'radio_button_unchecked' }}</span>
+                                        </span>
                                         <div class="transaction-icon" :class="transactionCategory(transaction) ? '' : 'type-' + transaction.type" :style="transactionIconStyle(transaction)">
                                             <span class="material-icons" aria-hidden="true">{{ transactionIcon(transaction) }}</span>
                                         </div>
@@ -971,7 +986,7 @@
                                                 <span class="material-icons" aria-hidden="true">{{ categoryIcon(item) }}</span>
                                             </span>
                                             <span class="budget-card-name">{{ budgetItemName(item) }}</span>
-                                            <button v-if="!item.own" class="budget-card-edit" :title="t('budgetEditTitle')" @click.stop="openBudgetModal(item)" :aria-label="t('budgetEditTitle')">
+                                            <button v-if="!item.own && !isViewer" class="budget-card-edit" :title="t('budgetEditTitle')" @click.stop="openBudgetModal(item)" :aria-label="t('budgetEditTitle')">
                                                 <span class="material-icons" aria-hidden="true">tune</span>
                                             </button>
                                         </div>
@@ -1026,11 +1041,16 @@
                                 <div class="transactions-list">
                                     <div v-for="transaction in budgetTransactions" :key="transaction.id" class="transaction-item"
                                          :class="{ unchecked: !Number(transaction.pointed) }">
-                                        <button class="transaction-check" @click="toggleTransactionPointed(transaction)"
+                                        <!-- A read-only member sees the state only, nothing to click -->
+                                        <button v-if="!isViewer" class="transaction-check" @click="toggleTransactionPointed(transaction)"
                                                 :class="{ checked: Number(transaction.pointed) }"
                                                 :title="Number(transaction.pointed) ? t('uncheckTransaction') : t('checkTransaction')" :aria-label="Number(transaction.pointed) ? t('uncheckTransaction') : t('checkTransaction')">
                                             <span class="material-icons" aria-hidden="true">{{ Number(transaction.pointed) ? 'check_circle' : 'radio_button_unchecked' }}</span>
                                         </button>
+                                        <span v-else class="transaction-check transaction-check-static" :class="{ checked: Number(transaction.pointed) }" role="img"
+                                              :aria-label="Number(transaction.pointed) ? t('transactionChecked') : t('transactionNotChecked')" :title="Number(transaction.pointed) ? t('transactionChecked') : t('transactionNotChecked')">
+                                            <span class="material-icons" aria-hidden="true">{{ Number(transaction.pointed) ? 'check_circle' : 'radio_button_unchecked' }}</span>
+                                        </span>
                                         <div class="transaction-icon" :class="transactionCategory(transaction) ? '' : 'type-' + transaction.type" :style="transactionIconStyle(transaction)">
                                             <span class="material-icons" aria-hidden="true">{{ transactionIcon(transaction) }}</span>
                                         </div>
@@ -1074,7 +1094,7 @@
                         <div class="insights-container">
                             <div class="page-header panel-header">
                                 <h2>{{ t('insightsTitle') }}</h2>
-                                <div v-if="isAdmin || disabledInsights.length > 0" class="panel-actions">
+                                <div v-if="!isViewer && (isAdmin || disabledInsights.length > 0)" class="panel-actions">
                                     <button class="btn-add btn-add-icon" @click="openInsightCatalog" :title="t('addInsight')" :aria-label="t('addInsight')">
                                         <span class="material-icons" aria-hidden="true">add</span>
                                     </button>
@@ -1107,7 +1127,7 @@
                                 <!-- The actions at the bottom of every card, at the same height in a row -->
                                 <div class="insight-footer">
                                     <div class="insight-actions">
-                                        <button v-if="insights.length > 1" class="btn-icon insight-drag" type="button"
+                                        <button v-if="insights.length > 1 && !isViewer" class="btn-icon insight-drag" type="button"
                                                 @pointerdown="startInsightDrag($event, insight)" @keydown="moveInsightByKey($event, insight)"
                                                 :title="t('insightMove')" :aria-label="t('insightMoveOf', { name: getInsightName(insight.name) })"
                                                 aria-describedby="insight-move-help">
@@ -1120,7 +1140,8 @@
                                                 :title="t('insightAlertTitle')" :aria-label="t('insightAlertOf', { name: getInsightName(insight.name) })">
                                             <span class="material-icons" aria-hidden="true">{{ insightAlerts[insight.id] ? 'notifications_active' : 'notifications_none' }}</span>
                                         </button>
-                                        <button class="btn-icon" @click="setInsightEnabled(insight, false)" :disabled="togglingInsight === insight.id"
+                                        <!-- Hidden for the whole household: not for a read-only member, who keeps his own alerts -->
+                                        <button v-if="!isViewer" class="btn-icon" @click="setInsightEnabled(insight, false)" :disabled="togglingInsight === insight.id"
                                                 :title="t('hideInsight')" :aria-label="t('hideInsightOf', { name: getInsightName(insight.name) })">
                                             <span class="material-icons" aria-hidden="true">visibility_off</span>
                                         </button>
@@ -1514,7 +1535,7 @@
                                     <h2>{{ t('tagsTitle') }}</h2>
                                     <p class="rules-help">{{ t('tagsHelp') }}</p>
                                 </div>
-                                <div class="panel-actions">
+                                <div v-if="!isViewer" class="panel-actions">
                                     <button type="button" class="btn-add btn-add-icon" @click="openTagModal()" :title="t('tagNew')" :aria-label="t('tagNew')">
                                         <span class="material-icons" aria-hidden="true">add</span>
                                     </button>
@@ -1524,7 +1545,7 @@
                             <div v-else-if="tags.length === 0" class="tags-empty">
                                 <span class="tags-empty-icon" aria-hidden="true"><span class="material-icons">sell</span></span>
                                 <p class="tags-empty-title">{{ t('tagsEmpty') }}</p>
-                                <p class="rules-help">{{ t('tagsEmptyHelp') }}</p>
+                                <p v-if="!isViewer" class="rules-help">{{ t('tagsEmptyHelp') }}</p>
                             </div>
                             <template v-for="group in [{ key: 'active', title: t('tagsActive'), list: tags.filter(g => g.active) }, { key: 'archived', title: t('tagsArchived'), list: archivedTags }]" :key="group.key">
                                 <template v-if="group.list.length">
@@ -1553,7 +1574,7 @@
                                                     <strong class="tag-total" :class="tag.total >= 0 ? 'positive' : 'negative'">{{ formatAmount(tag.total) }} {{ currencySymbol }}</strong>
                                                 </span>
                                             </button>
-                                            <div class="device-actions tag-item-actions">
+                                            <div v-if="!isViewer" class="device-actions tag-item-actions">
                                                 <button class="btn-icon btn-icon-edit" @click="openTagModal(tag)" :title="t('tagEdit')" :aria-label="t('tagEditOf', { name: tag.name })"><span class="material-icons" aria-hidden="true">edit</span></button>
                                                 <button class="btn-icon btn-icon-delete" @click="removeTag(tag)" :title="t('tagDelete')" :aria-label="t('tagDeleteOf', { name: tag.name })"><span class="material-icons" aria-hidden="true">delete</span></button>
                                             </div>
@@ -1583,7 +1604,7 @@
                                     </div>
                                 </div>
                                 <div class="panel-actions tag-summary-actions">
-                                    <button type="button" class="btn-secondary" @click="openTagModal(tagSummary.tag)">
+                                    <button v-if="!isViewer" type="button" class="btn-secondary" @click="openTagModal(tagSummary.tag)">
                                         <span class="material-icons" aria-hidden="true">edit</span>{{ t('tagEdit') }}
                                     </button>
                                     <button type="button" class="btn-secondary" @click="showTagTransactions(tagSummary.tag)">
@@ -3243,10 +3264,15 @@
                         <div class="transaction-detail-amount" :class="transactionDetail.amount >= 0 ? 'positive' : 'negative'">
                             {{ formatAmount(transactionDetail.amount) }} {{ currencySymbol }}
                         </div>
-                        <label class="setup-checkbox transaction-detail-checked">
+                        <label v-if="!isViewer" class="setup-checkbox transaction-detail-checked">
                             <input type="checkbox" v-model="transactionDetailPointed" />
                             {{ t('transactionChecked') }}
                         </label>
+                        <!-- Read-only member: the state, as text -->
+                        <span v-else class="transaction-detail-checked transaction-detail-state" :class="{ checked: Number(transactionDetail.pointed) }">
+                            <span class="material-icons" aria-hidden="true">{{ Number(transactionDetail.pointed) ? 'check_circle' : 'radio_button_unchecked' }}</span>
+                            {{ Number(transactionDetail.pointed) ? t('transactionChecked') : t('transactionNotChecked') }}
+                        </span>
                     </div>
                     <div class="transaction-detail-label-row">
                         <p class="transaction-detail-label">{{ transactionDetail.label }}</p>
@@ -3265,7 +3291,16 @@
                             <dt>{{ t('transactionBank') }}</dt><dd class="transaction-detail-bank">{{ accountName(transactionDetail) }}</dd>
                         </template>
                         <dt>{{ t('transactionImported') }}</dt><dd>{{ formatDate(transactionDetail.imported) }}</dd>
+                        <!-- Read-only member: what the others edit below, as text -->
+                        <template v-if="isViewer">
+                            <dt>{{ t('transactionCountedOn') }}</dt><dd class="transaction-detail-counted">{{ formatDate(transactionDetail.date) }}</dd>
+                            <dt>{{ t('categoryLabel') }}</dt><dd class="transaction-detail-category">{{ categoryName(transactionDetail) || t('uncategorized') }}</dd>
+                            <template v-if="transactionDetail.comment">
+                                <dt>{{ t('transactionComment') }}</dt><dd class="transaction-detail-comment-text">{{ transactionDetail.comment }}</dd>
+                            </template>
+                        </template>
                     </dl>
+                    <template v-if="!isViewer">
                     <div class="form-group">
                         <label for="detail-date">{{ t('transactionCountedOn') }}</label>
                         <input id="detail-date" type="date" v-model="transactionDetailDate" required aria-describedby="detail-date-help" />
@@ -3276,24 +3311,28 @@
                         <category-picker v-model="transactionDetailCategory" :categories="ruleCategories" :t="t" with-default :amount="transactionDetail.amount"
                                          :icon-for="categoryIcon" :color-for="categoryColor"></category-picker>
                     </div>
-                    <div class="form-group transaction-detail-tags">
-                        <label for="detail-tag" class="detail-section-title">{{ t('tagsOfTransaction') }}</label>
+                    </template>
+                    <div v-if="!isViewer || transactionTags(transactionDetail).length" class="form-group transaction-detail-tags">
+                        <label v-if="!isViewer" for="detail-tag" class="detail-section-title">{{ t('tagsOfTransaction') }}</label>
+                        <h4 v-else class="detail-section-title">{{ t('tagsOfTransaction') }}</h4>
                         <ul v-if="transactionTags(transactionDetail).length" class="transaction-tags">
                             <li v-for="tag in transactionTags(transactionDetail)" :key="tag.id" class="tag-chip">
                                 <span class="tag-dot" :style="{ background: categoryColor(tag) }" aria-hidden="true"></span><span class="tag-chip-name">#{{ tag.name }}</span>
-                                <button type="button" class="tag-chip-remove" @click="removeDetailTag(transactionDetail, tag)" :aria-label="t('tagRemoveOf', { name: tag.name })">
+                                <button v-if="!isViewer" type="button" class="tag-chip-remove" @click="removeDetailTag(transactionDetail, tag)" :aria-label="t('tagRemoveOf', { name: tag.name })">
                                     <span class="material-icons" aria-hidden="true">close</span>
                                 </button>
                             </li>
                         </ul>
+                        <template v-if="!isViewer">
                         <tag-input input-id="detail-tag" :tags="tagsToOffer(transactionDetail)" :all-tags="tags" :t="t" :color-for="categoryColor"
                                    @select="id => addDetailTag(transactionDetail, id)" @create="name => createDetailTag(transactionDetail, name)"></tag-input>
                         <!-- No active tag yet: typed in the field, or created in the Tags tab -->
                         <p v-if="!activeTags.length" class="rules-help tag-none-active">
                             <template v-for="(part, i) in t('tagNoneActive', { link: '{link}' }).split('{link}')" :key="i"><a v-if="i > 0" href="#" class="tag-tab-link" @click.prevent="goToTagsTab">{{ t('tagNoneActiveLink') }}</a>{{ part }}</template>
                         </p>
+                        </template>
                     </div>
-                    <div class="form-group">
+                    <div v-if="!isViewer" class="form-group">
                         <label for="detail-comment">{{ t('transactionComment') }}</label>
                         <textarea id="detail-comment" class="transaction-detail-comment" rows="3" maxlength="500" v-model="transactionDetailComment"
                                   :placeholder="t('transactionCommentPlaceholder')" aria-describedby="detail-comment-help"></textarea>
@@ -3301,6 +3340,8 @@
                     </div>
                 </div>
                 <div class="modal-footer">
+                    <!-- Delete, edit, split and save write the household data: a read-only member only closes -->
+                    <template v-if="!isViewer">
                     <button type="button" class="btn-danger btn-danger-icon modal-footer-start" @click="deleteTransactionDetail" :disabled="savingTransaction"
                             :title="t('deleteTransaction')" :aria-label="t('deleteTransaction')">
                         <span class="material-icons" aria-hidden="true">delete</span>
@@ -3312,11 +3353,12 @@
                     <button type="button" class="btn-secondary btn-icon-only" @click="openSplit" :disabled="savingTransaction" :title="t('splitHelp')" :aria-label="t('splitButton')">
                         <span class="material-icons" aria-hidden="true">call_split</span>
                     </button>
+                    </template>
                     <button class="btn-secondary" @click="closeTransactionModal">
-                        <span class="material-icons" aria-hidden="true">cancel</span>
-                        {{ t('cancel') }}
+                        <span class="material-icons" aria-hidden="true">{{ isViewer ? 'close' : 'cancel' }}</span>
+                        {{ isViewer ? t('close') : t('cancel') }}
                     </button>
-                    <button @click="saveTransactionDetail" :disabled="savingTransaction">
+                    <button v-if="!isViewer" @click="saveTransactionDetail" :disabled="savingTransaction">
                         <span class="material-icons" aria-hidden="true">check_circle</span>
                         {{ t('save') }}
                     </button>

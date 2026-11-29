@@ -21,11 +21,10 @@ keeps track of what was done).
       5. remove the `[apns]` section and `data/conf/certs/*.p8` from the NAS (no longer used);
       6. later: a release workflow publishing the image of Carbure Push to a registry.
 
-- [ ] **Read-only role (#539), what is left**: the portal still shows the write actions to
-      a read-only member (the API refuses them with a translated message; hide them tab by
-      tab, with e2e); the iOS and Android apps do not know the role (handle the 403
-      `read_only`, hide the write actions); drop `users.is_admin` once every client reads
-      `role`. Deployment: migration `2026-11-28_user_role` applied at container start (the code
+- [ ] **Read-only role (#539), what is left**: the portal hides the write actions from a
+      read-only member (e2e `viewer.spec.js`); left: the iOS and Android apps (separate
+      repositories) do not know the role (handle the 403 `read_only`, hide the write
+      actions); drop `users.is_admin` once every client reads `role`. Deployment: migration `2026-11-28_user_role` applied at container start (the code
       works before it: nobody is read-only until then).
 
 - [ ] **Deployment of the session revocation (#533)**: the migration

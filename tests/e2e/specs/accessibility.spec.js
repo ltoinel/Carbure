@@ -52,6 +52,22 @@ test('every tab is readable, buttons on hover included', async ({ adminPage: pag
     expect(problems).toEqual([]);
 });
 
+test('the tabs of a read-only member are readable, the detail of a transaction as text included (#539)', async ({ viewerPage: page }) => {
+    const problems = [];
+    for (const tab of ['tabTransactions', 'tabBudget', 'tabInsights', 'tabTrends', 'tabTags']) {
+        await openTab(page, tr(tab));
+        await expect(page.locator('.tab-button.active')).toContainText(tr(tab));
+        await page.waitForLoadState('networkidle');
+        await page.waitForTimeout(300);
+        problems.push(...await contrastProblems(page, `${tr(tab)} (read-only)`));
+    }
+    await openTab(page, tr('tabTransactions'));
+    await page.locator('.transaction-item').first().getByRole('button', { name: new RegExp(tr('transactionDetail')) }).click();
+    await expect(page.getByRole('dialog', { name: tr('transactionDetail') })).toBeVisible();
+    problems.push(...await contrastProblems(page, `${tr('transactionDetail')} (read-only)`));
+    expect(problems).toEqual([]);
+});
+
 test('the chart of the categories is readable: kinds, chips shown and hidden, hint', async ({ userPage: page }) => {
     const problems = [];
     await openTab(page, tr('tabTrends'));

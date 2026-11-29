@@ -31,6 +31,7 @@
     "transactionBank": "Banque",
     "transactionImported": "Importée le",
     "transactionChecked": "Transaction vérifiée",
+    "transactionNotChecked": "Transaction non vérifiée",
     "transactionSaved": "Transaction mise à jour",
     "deleteTransaction": "Supprimer la transaction",
     "searchSimilarTransactions": "Transactions similaires",

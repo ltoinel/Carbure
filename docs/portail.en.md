@@ -55,7 +55,7 @@ signed-in member reads all the household data (see
 | Profile | Tabs |
 |---|---|
 | **User** | Transactions, Budget, Insights, Trends, Tags; **AI agent** and **My profile** in the user menu |
-| **Read-only** | The same tabs as the user, for consultation: the server refuses their changes to the household data (message "Your account is read-only"). They manage their own profile, two-factor authentication, devices and access tokens. A **Read-only** badge next to their name is a reminder |
+| **Read-only** | The same tabs as the user, for consultation: the portal offers them no change to the household data (no entry, import, selection, checking, categorization, date, comment, tags or split of a transaction; no budget, copy of the previous month, tag, or insight added, moved or hidden) and the detail of a transaction is shown as text. The server refuses those changes anyway (message "Your account is read-only"). They manage their own profile, two-factor authentication, devices, notifications, access tokens and insight alerts. A **Read-only** badge next to their name is a reminder |
 | **Administrator** | In addition: Rules, Accounts, and the **Administration** menu (Users, Categories, Sync, Mobile push, AI agent, Logs, Settings, Backup, Purge, API); adding and editing insights; enabling the MCP server; database update |
 
 The administration pages (Rules, Categories, Accounts, Users) and the

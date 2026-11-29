@@ -867,6 +867,24 @@ test('profile: sub-tabs, the two-factor one hidden before its migration; platfor
     assert.equal(details({}), '');
 });
 
+test('profile: a read-only member is a viewer who is not an administrator', async () => {
+    const { createProfileModule, isReadOnlyUser } = await import('../../portal/modules/profileModule.js');
+    assert.equal(isReadOnlyUser({ role: 'viewer', is_admin: 0 }), true);
+    assert.equal(isReadOnlyUser({ role: 'viewer', is_admin: '0' }), true);
+    assert.equal(isReadOnlyUser({ role: 'member', is_admin: 0 }), false);
+    assert.equal(isReadOnlyUser({ role: 'admin', is_admin: 1 }), false);
+    // An inconsistent row: the administrator wins
+    assert.equal(isReadOnlyUser({ role: 'viewer', is_admin: '1' }), false);
+    // A server older than the roles, or the user not loaded yet
+    assert.equal(isReadOnlyUser({ is_admin: 0 }), false);
+    assert.equal(isReadOnlyUser(null), false);
+    assert.equal(isReadOnlyUser(undefined), false);
+
+    const { isViewer } = createProfileModule(() => null).computed;
+    assert.equal(isViewer.call({ currentUser: { role: 'viewer', is_admin: 0 } }), true);
+    assert.equal(isViewer.call({ currentUser: null }), false);
+});
+
 test('profile: QR code of the mobile apps, with the public address of the API when there is one', async () => {
     const { createProfileModule, appLinkOf, isLoopbackUrl } = await import('../../portal/modules/profileModule.js');
     assert.equal(appLinkOf('https://carbure.example.com/api'), 'https://carbure.org/app/?server=https%3A%2F%2Fcarbure.example.com%2Fapi%2F');

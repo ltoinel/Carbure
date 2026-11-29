@@ -79,6 +79,19 @@ test('axe: every tab of a user', async ({ userPage: page }) => {
     expect(await everyTab(page, USER_TABS, axeViolations)).toEqual([]);
 });
 
+test('axe: every tab of a read-only member, the detail of a transaction as text, at 320 CSS px too (#539)', async ({ viewerPage: page }) => {
+    const problems = await everyTab(page, USER_TABS, axeViolations);
+    await openTab(page, tr('tabTransactions'));
+    await page.locator('.transaction-item').first().getByRole('button', { name: new RegExp(tr('transactionDetail')) }).click();
+    await expect(page.getByRole('dialog', { name: tr('transactionDetail') })).toBeVisible();
+    problems.push(...await axeViolations(page, 'read-only transaction detail'));
+    await page.keyboard.press('Escape');
+
+    await page.setViewportSize({ width: 320, height: 256 });
+    problems.push(...await everyTab(page, USER_TABS, reflowProblems));
+    expect(problems).toEqual([]);
+});
+
 test('axe: the menus and the modals', async ({ adminPage: page, api }) => {
     const problems = [];
 

@@ -221,7 +221,8 @@ Le rôle **lecture seule** (un comptable, un adolescent) est appliqué au même 
 l'appel de la méthode : toute route autre que `GET` renvoie `403` (`read_only`), sauf celles
 déclarées `self: true`, qui ne modifient que ce qui appartient à l'appelant. Un test
 parcourt **toutes** les routes de l'API en lecture seule : une nouvelle route qui écrit est
-refusée par défaut. Ce rôle limite les modifications, pas ce qui est visible : un membre
+refusée par défaut. Le portail masque ces modifications à un membre en lecture seule, mais
+le serveur reste la référence. Ce rôle limite les modifications, pas ce qui est visible : un membre
 en lecture seule lit toutes les données du foyer.
 
 Après **5 tentatives de connexion échouées** d'affilée, le compte est **bloqué 24 heures**

@@ -55,7 +55,7 @@ voit : chaque membre connecté lit toutes les données du foyer (voir
 | Profil | Onglets |
 |---|---|
 | **Utilisateur** | Transactions, Budget, Insights, Tendances, Tags ; **Agent IA** et **Mon profil** dans le menu utilisateur |
-| **Lecture seule** | Les mêmes onglets que l'utilisateur, en consultation : le serveur refuse ses modifications des données du foyer (message « Votre compte est en lecture seule »). Il gère son propre profil, sa double authentification, ses appareils et ses jetons d'accès. Un badge **Lecture seule** le rappelle à côté de son nom |
+| **Lecture seule** | Les mêmes onglets que l'utilisateur, en consultation : le portail ne lui propose aucune modification des données du foyer (ni saisie, import, sélection, pointage, catégorisation, date, commentaire, tags ou découpage d'une transaction ; ni budget, copie du mois précédent, tag, ou insight ajouté, déplacé ou masqué) et le détail d'une transaction s'affiche en texte. Le serveur les refuse de toute façon (message « Votre compte est en lecture seule »). Il gère son propre profil, sa double authentification, ses appareils, ses notifications, ses jetons d'accès et ses alertes d'insight. Un badge **Lecture seule** le rappelle à côté de son nom |
 | **Administrateur** | En plus : Règles, Comptes, et le menu **Administration** (Utilisateurs, Catégories, Synchro, Push mobile, Agent IA, Logs, Paramètres, Sauvegarde, Purge, API) ; ajout et modification des insights ; activation du serveur MCP ; mise à jour de la base de données |
 
 Les pages d'administration (Règles, Catégories, Comptes, Utilisateurs) et les onglets
