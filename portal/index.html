@@ -1788,20 +1788,49 @@
                                     <input type="search" v-model="ruleFilter" :placeholder="t('ruleFilterPlaceholder')" :aria-label="t('ruleFilterPlaceholder')" />
                                 </div>
                             </div>
+                            <p v-if="rules.length > 1" id="rule-order-help" class="rules-help">
+                                {{ t(ruleFilter.trim() ? 'ruleOrderFiltered' : 'ruleOrderHelp') }}
+                            </p>
+                            <p class="visually-hidden" aria-live="polite">{{ ruleOrderAnnouncement }}</p>
                             <div v-if="loadingRules" class="transactions-hint">{{ t('loadingRules') }}</div>
-                            <div v-else-if="groupedRules.length === 0" class="transactions-hint">{{ t('noRules') }}</div>
-                            <div v-else class="rules-groups">
-                                <div v-for="group in groupedRules" :key="group.category" class="rules-group">
-                                    <div class="rules-group-name">{{ group.category }}</div>
-                                    <div class="rules-chips">
-                                        <button v-for="rule in group.rules" :key="rule.id" type="button" class="rule-chip" :class="{ 'rule-chip-notify': Number(rule.notify) }"
-                                                @click="openRuleModal(rule)" :aria-label="t('editRule') + ' ' + ruleLabel(rule)">
-                                            {{ rule.keyword }}<span v-if="rule.amount !== null && rule.amount !== undefined" class="rule-amount">· {{ formatAmount(rule.amount) }} {{ currencySymbol }}</span>
-                                            <span v-if="Number(rule.notify)" class="material-icons rule-notify" :title="t('ruleNotify')" aria-hidden="true">notifications_active</span>
-                                        </button>
+                            <div v-else-if="displayedRules.length === 0" class="transactions-hint">{{ t('noRules') }}</div>
+                            <!-- The rules in their order: the first one that matches a transaction gives its category -->
+                            <ol v-else class="rules-list">
+                                <li v-for="{ rule, index } in displayedRules" :key="rule.id" class="rule-row"
+                                    :class="{ 'rule-row-disabled': !ruleEnabled(rule), 'rule-row-notify': Number(rule.notify) }">
+                                    <span class="rule-position" aria-hidden="true">{{ index + 1 }}</span>
+                                    <!-- Named by its content (WCAG 2.5.3): the hidden name holds the visible texts -->
+                                    <button type="button" class="rule-open" @click="openRuleModal(rule)">
+                                        <span class="visually-hidden">{{ t('ruleEditOf', { rule: ruleLabel(rule), category: rule.category_name }) }}</span>
+                                        <span class="rule-summary" aria-hidden="true">
+                                            <span class="rule-conditions" :class="{ 'rule-keyword': ruleIsSimple(rule) }">{{ ruleLabel(rule) }}</span>
+                                            <span class="rule-arrow material-icons">arrow_forward</span>
+                                            <span class="rule-category">{{ rule.category_name }}</span>
+                                            <span v-if="Number(rule.notify)" class="material-icons rule-notify" :title="t('ruleNotify')">notifications_active</span>
+                                        </span>
+                                    </button>
+                                    <span v-if="!ruleEnabled(rule)" class="rule-state">{{ t('ruleStateDisabled') }}</span>
+                                    <div class="rule-actions">
+                                        <label class="toggle-switch rule-toggle" :class="{ on: ruleEnabled(rule) }" :title="t('ruleEnabledOf', { rule: ruleLabel(rule) })">
+                                            <input type="checkbox" role="switch" :checked="ruleEnabled(rule)" :aria-busy="togglingRule === rule.id ? 'true' : null"
+                                                   :aria-label="t('ruleEnabledOf', { rule: ruleLabel(rule) })" @change="toggleRuleEnabled(rule, $event)" />
+                                            <span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span>
+                                        </label>
+                                        <template v-if="rules.length > 1 && !ruleFilter.trim()">
+                                            <button :id="'rule-move-up-' + rule.id" type="button" class="btn-icon rule-move" :disabled="index === 0"
+                                                    @click="moveRuleBy(rule, -1)" :title="t('ruleMoveUp')" :aria-label="t('ruleMoveUpOf', { rule: ruleLabel(rule) })"
+                                                    aria-describedby="rule-order-help">
+                                                <span class="material-icons" aria-hidden="true">arrow_upward</span>
+                                            </button>
+                                            <button :id="'rule-move-down-' + rule.id" type="button" class="btn-icon rule-move" :disabled="index === rules.length - 1"
+                                                    @click="moveRuleBy(rule, 1)" :title="t('ruleMoveDown')" :aria-label="t('ruleMoveDownOf', { rule: ruleLabel(rule) })"
+                                                    aria-describedby="rule-order-help">
+                                                <span class="material-icons" aria-hidden="true">arrow_downward</span>
+                                            </button>
+                                        </template>
                                     </div>
-                                </div>
-                            </div>
+                                </li>
+                            </ol>
                         </section>
                     </div>
                 </div>
@@ -3991,51 +4020,102 @@
             </div>
         </div>
 
-        <!-- Rule Modal -->
-        <div v-if="showRuleModal" class="modal-overlay" @click.self="showRuleModal = false">
-            <div class="modal modal-form" role="dialog" aria-modal="true" aria-labelledby="modal-title-3">
+        <!-- Rule Modal: conditions (field, operator, value), all or at least one, category, state, preview -->
+        <div v-if="showRuleModal" class="modal-overlay" @click.self="closeRuleModal">
+            <div class="modal modal-form modal-rule" role="dialog" aria-modal="true" aria-labelledby="modal-title-3">
                 <div class="modal-header">
                     <span class="material-icons" aria-hidden="true">rule</span>
-                    <h3 id="modal-title-3">{{ newRule.id ? t('editRule') : t('addRuleTitle') }}</h3>
-                    <button class="modal-close" @click="showRuleModal = false" :aria-label="t('close')">
+                    <h3 id="modal-title-3">{{ ruleForm.id ? t('editRule') : t('addRuleTitle') }}</h3>
+                    <button class="modal-close" @click="closeRuleModal" :aria-label="t('close')">
                         <span class="material-icons" aria-hidden="true">close</span>
                     </button>
                 </div>
-                <form class="modal-body" id="rule-form" @submit.prevent="addRule">
-                    <div class="form-group">
-                        <label for="rule-keyword">{{ t('ruleKeyword') }} *</label>
-                        <input id="rule-keyword" type="text" v-model="newRule.keyword" maxlength="60" :placeholder="t('ruleKeywordPlaceholder')" />
-                        <small>{{ t('ruleKeywordHelp') }}</small>
-                    </div>
-                    <div class="form-group">
-                        <label for="rule-amount">{{ t('ruleAmount') }} ({{ currencySymbol }})</label>
-                        <input id="rule-amount" type="text" inputmode="decimal" v-model="newRule.amount" maxlength="12"
-                               :placeholder="t('ruleAmountPlaceholder')" aria-describedby="rule-amount-help" />
-                        <small id="rule-amount-help">{{ t('ruleAmountHelp') }}</small>
-                    </div>
+                <form class="modal-body" id="rule-form" @submit.prevent="saveRule">
+                    <fieldset class="rule-conditions-set">
+                        <legend>{{ t('ruleConditions') }}</legend>
+                        <p id="rule-conditions-help" class="rules-help">{{ t('ruleConditionsHelp') }}</p>
+                        <fieldset v-for="(condition, index) in ruleForm.conditions" :key="index" class="rule-condition">
+                            <legend>{{ t('ruleConditionNumber', { number: index + 1 }) }}</legend>
+                            <div class="rule-condition-fields">
+                                <div class="form-group">
+                                    <label :for="'rule-condition-field-' + index">{{ t('ruleConditionField') }}</label>
+                                    <select :id="'rule-condition-field-' + index" v-model="condition.field" @change="changeRuleConditionField(condition)">
+                                        <option v-for="field in ['label', 'amount', 'direction']" :key="field" :value="field">{{ t('ruleField_' + field) }}</option>
+                                    </select>
+                                </div>
+                                <div v-if="condition.field !== 'direction'" class="form-group">
+                                    <label :for="'rule-condition-operator-' + index">{{ t('ruleConditionOperator') }}</label>
+                                    <select :id="'rule-condition-operator-' + index" v-model="condition.operator">
+                                        <option v-for="operator in ruleOperators(condition.field)" :key="operator" :value="operator">{{ t(ruleOperatorKey(condition.field, operator)) }}</option>
+                                    </select>
+                                </div>
+                                <div class="form-group rule-condition-value">
+                                    <label :for="'rule-condition-value-' + index">
+                                        {{ condition.field === 'amount' ? t('ruleConditionAmount', { currency: currencySymbol }) : t('ruleConditionValue') }}
+                                    </label>
+                                    <select v-if="condition.field === 'direction'" :id="'rule-condition-value-' + index" v-model="condition.value">
+                                        <option v-for="direction in ['debit', 'credit']" :key="direction" :value="direction">{{ t('ruleDirectionOption_' + direction) }}</option>
+                                    </select>
+                                    <input v-else :id="'rule-condition-value-' + index" type="text" v-model="condition.value"
+                                           :inputmode="condition.field === 'amount' ? 'decimal' : null" :maxlength="condition.field === 'amount' ? 12 : 60"
+                                           :placeholder="t(condition.field === 'amount' ? 'ruleAmountPlaceholder' : 'ruleKeywordPlaceholder')"
+                                           aria-describedby="rule-conditions-help" />
+                                </div>
+                                <button v-if="ruleForm.conditions.length > 1" type="button" class="btn-icon btn-icon-delete rule-condition-remove"
+                                        @click="removeRuleCondition(index)" :title="t('ruleConditionRemove', { number: index + 1 })"
+                                        :aria-label="t('ruleConditionRemove', { number: index + 1 })">
+                                    <span class="material-icons" aria-hidden="true">delete</span>
+                                </button>
+                            </div>
+                        </fieldset>
+                        <button type="button" class="btn-secondary rule-condition-add" :disabled="ruleConditionsFull" @click="addRuleCondition"
+                                aria-describedby="rule-conditions-max">
+                            <span class="material-icons" aria-hidden="true">add</span>{{ t('ruleConditionAdd') }}
+                        </button>
+                        <small id="rule-conditions-max">{{ t('ruleConditionsMax', { max: 10 }) }}</small>
+                    </fieldset>
+                    <fieldset v-if="ruleForm.conditions.length > 1" class="manual-direction rule-match">
+                        <legend>{{ t('ruleMatch') }}</legend>
+                        <label><input type="radio" value="all" v-model="ruleForm.match" /> {{ t('ruleMatch_all') }}</label>
+                        <label><input type="radio" value="any" v-model="ruleForm.match" /> {{ t('ruleMatch_any') }}</label>
+                    </fieldset>
                     <div class="form-group">
                         <label>{{ t('categoryLabel') }} *</label>
-                        <category-picker v-model="newRule.category" :categories="ruleCategories" :t="t"
+                        <category-picker v-model="ruleForm.category" :categories="ruleCategories" :t="t"
                                          :icon-for="categoryIcon" :color-for="categoryColor"></category-picker>
                     </div>
+                    <div class="rule-count" aria-live="polite">
+                        <span class="material-icons inline-icon" aria-hidden="true">receipt_long</span>
+                        <span v-if="rulePreview">{{ t('rulePreview', { count: rulePreview.matching, categorized: rulePreview.categorized }) }}</span>
+                        <span v-else-if="rulePreviewLoading">{{ t('rulePreviewLoading') }}</span>
+                        <span v-else>{{ t('rulePreviewIncomplete') }}</span>
+                    </div>
+                    <ul v-if="rulePreview && rulePreview.samples && rulePreview.samples.length" class="rule-samples" :aria-label="t('rulePreviewSamples')">
+                        <li v-for="sample in rulePreview.samples" :key="sample.id">
+                            <span class="rule-sample-date">{{ formatDate(sample.date) }}</span>
+                            <span class="rule-sample-label">{{ sample.label }}</span>
+                            <span class="rule-sample-amount">{{ formatAmount(sample.amount) }} {{ currencySymbol }}</span>
+                        </li>
+                    </ul>
                     <p class="rules-help">
                         <span class="material-icons inline-icon" aria-hidden="true">info</span>{{ t(keepCategorized ? 'ruleAppliesToUncategorized' : 'ruleAppliesToAll') }}
                     </p>
                     <label class="setup-checkbox">
-                        <input type="checkbox" v-model="newRule.notify" />
+                        <input type="checkbox" v-model="ruleForm.enabled" aria-describedby="rule-enabled-help" />
+                        {{ t('ruleEnabledLabel') }}
+                    </label>
+                    <small id="rule-enabled-help" class="rule-checkbox-help">{{ t('ruleEnabledHelp') }}</small>
+                    <label class="setup-checkbox">
+                        <input type="checkbox" v-model="ruleForm.notify" />
                         {{ t('ruleNotifyLabel') }}
                     </label>
-                    <p v-if="newRule.id && ruleCount" class="rule-count" aria-live="polite">
-                        <span class="material-icons inline-icon" aria-hidden="true">receipt_long</span>
-                        {{ t('ruleCount', { count: ruleCount.matching, categorized: ruleCount.categorized }) }}
-                    </p>
                 </form>
                 <div class="modal-footer">
-                    <button v-if="newRule.id" type="button" class="btn-danger btn-danger-icon modal-footer-start" @click="removeRule(newRule)"
+                    <button v-if="ruleForm.id" type="button" class="btn-danger btn-danger-icon modal-footer-start" @click="removeRule"
                             :title="t('deleteRule')" :aria-label="t('deleteRule')">
                         <span class="material-icons" aria-hidden="true">delete</span>
                     </button>
-                    <button class="btn-secondary" @click="showRuleModal = false">
+                    <button class="btn-secondary" @click="closeRuleModal">
                         <span class="material-icons" aria-hidden="true">cancel</span>
                         {{ t('cancel') }}
                     </button>
