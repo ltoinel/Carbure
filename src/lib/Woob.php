@@ -207,7 +207,8 @@ final class Woob {
 
     /**
      * Rewrite the file of the woob backends through a function, locked meanwhile; left
-     * untouched when the function changes nothing.
+     * untouched when the function changes nothing. A failed write keeps the old file
+     * (logged): woob then runs on it as before.
      *
      * @param string                   $file    The configuration file of the woob backends
      * @param callable(string): string $rewrite Gives the new content from the current one
@@ -215,24 +216,126 @@ final class Woob {
      */
     private static function rewriteBackends(string $file, callable $rewrite): void
     {
-        $handle = @fopen($file, 'c+');
-        if ($handle === false) {
-            return;
-        }
         try {
-            flock($handle, LOCK_EX);
-            $content = (string)stream_get_contents($handle);
-            $new = $rewrite($content);
-            if ($new !== $content) {
-                ftruncate($handle, 0);
-                rewind($handle);
-                fwrite($handle, $new);
-                fflush($handle);
-                Logger::info("woob: bank credentials encrypted in the file of the banks");
+            self::lockedBackends($file, false, function (string $content) use ($file, $rewrite): void {
+                $new = $rewrite($content);
+                if ($new !== $content) {
+                    self::replaceBackends($file, $new);
+                    Logger::info("woob: bank credentials encrypted in the file of the banks");
+                }
+            });
+        } catch (Exception $e) {
+            Logger::error("woob: the bank credentials could not be encrypted, the file of the banks is kept as it was: "
+                . $e->getMessage());
+        }
+    }
+
+    /**
+     * Run a function on the content of the file of the woob backends, the file locked
+     * meanwhile. The file is replaced by a new one at each write (replaceBackends()): a
+     * process that was waiting for the lock of the old one opens the file again, so that
+     * it never reads nor writes a file already replaced.
+     *
+     * @param string                 $file   The configuration file of the woob backends
+     * @param bool                   $create Create the file (readable by its owner only) if missing
+     * @param callable(string): void $run    Called with the current content
+     * @return bool False if the file does not exist (and is not created)
+     * @throws Exception If the file cannot be opened or locked, or by the function
+     */
+    private static function lockedBackends(string $file, bool $create, callable $run): bool
+    {
+        for ($attempt = 0; $attempt < 10; $attempt++) {
+            $handle = self::openBackends($file, $create);
+            if ($handle === null) {
+                return false;
             }
-        } finally {
-            flock($handle, LOCK_UN);
-            fclose($handle);
+            try {
+                if (!flock($handle, LOCK_EX)) {
+                    throw new Exception("Unable to lock $file");
+                }
+                if (!self::isCurrentFile($file, $handle)) {
+                    // Replaced while this process was waiting for the lock
+                    continue;
+                }
+                $run((string)stream_get_contents($handle));
+                return true;
+            } finally {
+                flock($handle, LOCK_UN);
+                fclose($handle);
+            }
+        }
+        throw new Exception("Unable to lock $file");
+    }
+
+    /**
+     * Open the file of the woob backends to lock it.
+     *
+     * @param string $file   The configuration file of the woob backends
+     * @param bool   $create Create it (readable by its owner only) if missing
+     * @return resource|null Null if it does not exist and is not created
+     * @throws Exception If it cannot be opened
+     */
+    private static function openBackends(string $file, bool $create): mixed
+    {
+        if (!$create && !is_file($file)) {
+            return null;
+        }
+        $handle = @fopen($file, $create ? 'c+' : 'r');
+        if ($handle === false) {
+            throw new Exception("Unable to open $file");
+        }
+        if ($create) {
+            // Readable by its owner only before any credential is written in it
+            @chmod($file, 0600);
+        }
+        return $handle;
+    }
+
+    /**
+     * Whether an open file is still the one at its path (not replaced since it was opened).
+     *
+     * @param string   $file   The path
+     * @param resource $handle The open file
+     * @return bool
+     */
+    private static function isCurrentFile(string $file, mixed $handle): bool
+    {
+        clearstatcache(true, $file);
+        $current = @stat($file);
+        $open = fstat($handle);
+        return $current !== false && $open !== false
+            && $current['ino'] === $open['ino'] && $current['dev'] === $open['dev'];
+    }
+
+    /**
+     * Replace the file of the woob backends at once: the new content is written to a
+     * temporary file next to it (readable by its owner only), then renamed over it. A
+     * full disk or a process stopped in the middle leaves the old file whole, never an
+     * empty or cut one (the credentials of every bank are in it). Called with the lock of
+     * lockedBackends().
+     *
+     * @param string $file    The configuration file of the woob backends
+     * @param string $content The new content
+     * @return void
+     * @throws Exception If the new file cannot be written (the old one is kept)
+     */
+    private static function replaceBackends(string $file, string $content): void
+    {
+        // A link (a file kept elsewhere) is followed: its target is replaced
+        $target = is_link($file) ? (realpath($file) ?: $file) : $file;
+        $temporary = dirname($target) . '/.' . basename($target) . '.' . bin2hex(random_bytes(6)) . '.tmp';
+        $handle = @fopen($temporary, 'x');
+        if ($handle === false) {
+            throw new Exception("Unable to write $file");
+        }
+        @chmod($temporary, 0600);
+        $written = @fwrite($handle, $content) === strlen($content) && fflush($handle);
+        // On the disk before the rename (some file systems of the NAS refuse it: not required)
+        @fsync($handle);
+        $written = fclose($handle) && $written;
+        if (!$written || !@rename($temporary, $target)) {
+            @unlink($temporary);
+            throw new Exception("Unable to write $file");
         }
     }
 
@@ -653,27 +756,14 @@ final class Woob {
         if (!is_dir($dir) && !@mkdir($dir, 0700, true)) {
             throw new Exception("Unable to create $dir");
         }
-        $handle = @fopen($file, 'c+');
-        if ($handle === false) {
-            throw new Exception("Unable to open $file");
-        }
-        try {
-            // Readable by its owner only before any credential is written in it
-            @chmod($file, 0600);
-            flock($handle, LOCK_EX);
-            $content = (string)stream_get_contents($handle);
+        self::lockedBackends($file, true, function (string $content) use ($file, $section): void {
             $name = substr($section, 1, (int)strpos($section, ']') - 1);
             if (in_array($name, self::sections($content), true)) {
                 throw new Exception("Backend \"$name\" already exists.");
             }
             $separator = $content !== '' && !str_ends_with($content, "\n") ? "\n" : '';
-            if (fwrite($handle, $separator . $section) === false || !fflush($handle)) {
-                throw new Exception("Unable to write $file");
-            }
-        } finally {
-            flock($handle, LOCK_UN);
-            fclose($handle);
-        }
+            self::replaceBackends($file, $content . $separator . $section);
+        });
     }
 
     /**
@@ -698,20 +788,15 @@ final class Woob {
      */
     private static function removeSection(string $file, string $backend): void
     {
-        $handle = is_file($file) ? @fopen($file, 'c+') : false;
-        if ($handle === false) {
-            return;
+        try {
+            self::lockedBackends($file, false, function (string $content) use ($file, $backend): void {
+                if (in_array($backend, self::sections($content), true)) {
+                    self::replaceBackends($file, self::withoutSection($content, $backend));
+                }
+            });
+        } catch (Exception $e) {
+            Logger::error("woob: the bank $backend could not be removed from the file of the banks: " . $e->getMessage());
         }
-        flock($handle, LOCK_EX);
-        $content = (string)stream_get_contents($handle);
-        if (in_array($backend, self::sections($content), true)) {
-            ftruncate($handle, 0);
-            rewind($handle);
-            fwrite($handle, self::withoutSection($content, $backend));
-            fflush($handle);
-        }
-        flock($handle, LOCK_UN);
-        fclose($handle);
     }
 
     /**

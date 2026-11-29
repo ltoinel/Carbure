@@ -157,6 +157,75 @@ class SecretTest extends TestCase
         $this->assertSame($before, file_get_contents(Woob::backendsFile()));
     }
 
+    public function testTheFileOfTheBanksIsReplacedAtOnce()
+    {
+        // Written to a new file then renamed (#562): never truncated in place
+        $file = Woob::backendsFile();
+        file_put_contents($file, "[bnp]\n_module = bnp\npassword = hunter2\n");
+        chmod($file, 0600);
+        $before = fileinode($file);
+        $this->keys(self::KEY);
+        Woob::path();
+        clearstatcache();
+        $this->assertNotSame($before, fileinode($file));
+        $this->assertSame(0600, fileperms($file) & 0777);
+        $this->assertSame([0, 'hunter2'], $this->runSetting($this->lines()[2]));
+        // No temporary file left next to it
+        $this->assertSame([], glob(dirname($file) . '/.' . basename($file) . '.*.tmp'));
+    }
+
+    public function testAFailedWriteKeepsTheCredentials()
+    {
+        if (function_exists('posix_geteuid') && posix_geteuid() === 0) {
+            $this->markTestSkipped('root writes in a read-only folder');
+        }
+        // The file of the banks is a link to a folder where nothing can be written
+        $dir = carbure_test_tmp('carbure-banks-' . uniqid());
+        mkdir($dir, 0700);
+        $content = "[bnp]\n_module = bnp\npassword = hunter2\n";
+        file_put_contents("$dir/backends", $content);
+        chmod("$dir/backends", 0600);
+        chmod($dir, 0500);
+        $file = Woob::backendsFile();
+        @unlink($file);
+        symlink("$dir/backends", $file);
+        try {
+            $this->keys(self::KEY);
+            Woob::path();
+            // Still whole and in clear: woob runs on it as before, the failure is logged
+            $this->assertSame($content, file_get_contents("$dir/backends"));
+            $this->assertTrue(is_link($file));
+            $this->assertSame(1, Woob::credentialsStatus()['clear']);
+        } finally {
+            chmod($dir, 0700);
+            @unlink($file);
+            @unlink("$dir/backends");
+            @rmdir($dir);
+        }
+    }
+
+    public function testALinkToTheFileOfTheBanksIsKept()
+    {
+        // A file kept elsewhere through a link: its target is replaced, the link stays
+        $dir = carbure_test_tmp('carbure-banks-' . uniqid());
+        mkdir($dir, 0700);
+        file_put_contents("$dir/backends", "[bnp]\n_module = bnp\npassword = hunter2\n");
+        $file = Woob::backendsFile();
+        @unlink($file);
+        symlink("$dir/backends", $file);
+        try {
+            $this->keys(self::KEY);
+            Woob::path();
+            $this->assertTrue(is_link($file));
+            $this->assertSame(0, Woob::credentialsStatus()['clear']);
+            $this->assertSame([0, 'hunter2'], $this->runSetting($this->lines()[2]));
+        } finally {
+            @unlink($file);
+            @unlink("$dir/backends");
+            @rmdir($dir);
+        }
+    }
+
     public function testTheKeyIsReplaced()
     {
         $this->keys(self::KEY);
