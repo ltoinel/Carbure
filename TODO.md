@@ -21,6 +21,11 @@ keeps track of what was done).
       5. remove the `[apns]` section and `data/conf/certs/*.p8` from the NAS (no longer used);
       6. later: a release workflow publishing the image of Carbure Push to a registry.
 
+- [ ] **Lab option ScamPrint (#600), what is left**: labels only for now. To consider: the
+  scoring heuristics and contextual signals of the referential (micro-transfer then direct
+  debit, signature amounts, new SEPA creditor), the referentials of other countries (only
+  `bsl-fr.yaml`, its texts in French), and showing the flag in the mobile apps (the
+  transactions carry an optional `scam` object; new notification kind `scam`).
 - [ ] **Rules with conditions (#529), what is left**: the portal editor (#530: conditions,
       all/any, order by drag and drop, preview with `POST /rule/count`, enable/disable;
       until then the Rules tab only lists the simple rules); later, new conditions (account,

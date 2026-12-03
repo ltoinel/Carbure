@@ -40,6 +40,8 @@ final class Messages {
             'rule_title' => 'Nouvelle transaction : {keyword}',
             // New expense above the alert threshold (kind expense)
             'expense_title' => 'Dépense importante à vérifier',
+            // New transaction whose label is a scam reported in ScamPrint (kind scam, lab option)
+            'scam_title' => 'Libellé signalé comme arnaque, à vérifier',
             // A transaction: its label, amount and date (rule, expense)
             'transaction_body' => '{label} : {amount}',
             'transaction_body_dated' => '{label} : {amount} le {date}',
@@ -71,6 +73,7 @@ final class Messages {
             'sync_review_other' => '{count} transactions to review',
             'rule_title' => 'New transaction: {keyword}',
             'expense_title' => 'Large expense to check',
+            'scam_title' => 'Label reported as a scam, to check',
             'transaction_body' => '{label}: {amount}',
             'transaction_body_dated' => '{label}: {amount} on {date}',
             'budget_exceeded_title' => 'Budget exceeded: {category}',
@@ -98,6 +101,7 @@ final class Messages {
             'sync_review_other' => '{count} transacciones por revisar',
             'rule_title' => 'Nueva transacción: {keyword}',
             'expense_title' => 'Gasto importante por revisar',
+            'scam_title' => 'Concepto señalado como estafa, por revisar',
             'transaction_body' => '{label}: {amount}',
             'transaction_body_dated' => '{label}: {amount} el {date}',
             'budget_exceeded_title' => 'Presupuesto superado: {category}',
@@ -125,6 +129,7 @@ final class Messages {
             'sync_review_other' => '{count} transazioni da verificare',
             'rule_title' => 'Nuova transazione: {keyword}',
             'expense_title' => 'Spesa importante da verificare',
+            'scam_title' => 'Descrizione segnalata come truffa, da verificare',
             'transaction_body' => '{label}: {amount}',
             'transaction_body_dated' => '{label}: {amount} il {date}',
             'budget_exceeded_title' => 'Budget superato: {category}',
@@ -152,6 +157,7 @@ final class Messages {
             'sync_review_other' => '{count} Transaktionen zu prüfen',
             'rule_title' => 'Neue Transaktion: {keyword}',
             'expense_title' => 'Hohe Ausgabe zu prüfen',
+            'scam_title' => 'Als Betrug gemeldeter Buchungstext, zu prüfen',
             'transaction_body' => '{label}: {amount}',
             'transaction_body_dated' => '{label}: {amount} am {date}',
             'budget_exceeded_title' => 'Budget überschritten: {category}',
@@ -179,6 +185,7 @@ final class Messages {
             'sync_review_other' => '{count} transações por verificar',
             'rule_title' => 'Nova transação: {keyword}',
             'expense_title' => 'Despesa elevada a verificar',
+            'scam_title' => 'Descritivo assinalado como burla, a verificar',
             'transaction_body' => '{label}: {amount}',
             'transaction_body_dated' => '{label}: {amount} em {date}',
             'budget_exceeded_title' => 'Orçamento excedido: {category}',

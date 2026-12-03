@@ -19,6 +19,7 @@
  */
 
 use Carbure\Lib\Config;
+use Carbure\Lib\ScamPrint;
 use Carbure\Lib\WoobRepository;
 
 require_once __DIR__ . '/../src/autoload.php';
@@ -70,6 +71,9 @@ register_shutdown_function('carbure_test_remove_dir', $carbureTestTmp);
 putenv('CARBURE_PUSH_URL=http://127.0.0.1:1');
 // ...nor GitHub: the latest release is asked to an unreachable address (ReleaseCheck)
 putenv('CARBURE_RELEASE_URL=http://127.0.0.1:1');
+// ...nor ScamPrint, whose referential is kept in the directory of the run (lab option)
+putenv('CARBURE_SCAMPRINT_URL=http://127.0.0.1:1');
+ScamPrint::$cacheFile = carbure_test_tmp('scamprint.json');
 
 // Fake woob CLI (see tests/fixtures/fake-woob.php), with its configuration file of the
 // backends (written by Woob::addBackend()) in the directory of the run
