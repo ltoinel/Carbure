@@ -283,6 +283,36 @@ test('axe: the notifications of the profile and the result of the test email', a
     expect(problems).toEqual([]);
 });
 
+test('axe: the rule editor with several conditions, at 320 CSS px and 200 % too (#530)', async ({ adminPage: page }) => {
+    const problems = [];
+    await showTab(page, 'tabRules');
+    await page.getByRole('button', { name: tr('addRuleTitle') }).click();
+    const modal = page.getByRole('dialog', { name: tr('addRuleTitle') });
+    const condition = number => modal.getByRole('group', { name: tr('ruleConditionNumber', { number }), exact: true });
+    await condition(1).getByLabel(tr('ruleConditionOperator')).selectOption('starts_with');
+    await condition(1).getByLabel(tr('ruleConditionValue')).fill('CB');
+    await modal.getByRole('button', { name: tr('ruleConditionAdd') }).click();
+    await condition(2).getByLabel(tr('ruleConditionField')).selectOption('amount');
+    await condition(2).getByLabel(tr('ruleConditionOperator')).selectOption('<');
+    await condition(2).getByLabel(tr('ruleConditionAmount', { currency: '€' })).fill('50');
+    await modal.getByRole('button', { name: tr('ruleConditionAdd') }).click();
+    await condition(3).getByLabel(tr('ruleConditionField')).selectOption('direction');
+    await expect(modal.locator('.rule-samples li')).toHaveCount(2);
+    problems.push(...await axeViolations(page, tr('addRuleTitle')));
+    for (const [width, height] of [[320, 256], [640, 400]]) {
+        await page.setViewportSize({ width, height });
+        problems.push(...await reflowProblems(page, `${tr('addRuleTitle')} (${width} px)`));
+        problems.push(...await clippedTexts(page, `${tr('addRuleTitle')} (${width} px)`));
+    }
+    await page.keyboard.press('Escape');
+    await expect(modal).toHaveCount(0);
+    // The list with its buttons to move and switch the rules
+    problems.push(...await reflowProblems(page, `${tr('tabRules')} (640 px)`));
+    await page.setViewportSize({ width: 320, height: 256 });
+    problems.push(...await reflowProblems(page, `${tr('tabRules')} (320 px)`));
+    expect(problems).toEqual([]);
+});
+
 test('axe: the import of a backup, its files, its confirmation, at 320 CSS px too', async ({ adminPage: page }) => {
     const problems = [];
     await showTab(page, 'tabBackup');
