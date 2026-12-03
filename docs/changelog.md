@@ -17,6 +17,76 @@ appliquez-les depuis le bandeau du portail ou avec `php tools/migrate.php`. Sur 
 la mise à jour du paquet s'en charge (voir [YunoHost](yunohost.md#mettre-a-jour-carbure)).
 Sauvegardez la base avant chaque mise à jour.
 
+## 1.14.0 — à paraître
+
+**Nouveautés**
+
+- **Règles avec conditions** : une règle de catégorisation combine plusieurs conditions
+  (libellé, montant, sens), toutes ou au moins une ; les règles s'appliquent dans l'ordre
+  choisi (la première qui correspond l'emporte), se désactivent sans être supprimées et
+  affichent le nombre de transactions concernées avant l'enregistrement. Les règles
+  existantes sont reprises telles quelles.
+- **Rôle lecture seule** : un membre du foyer peut tout consulter sans rien modifier ;
+  le portail lui masque les actions d'écriture et l'API les refuse.
+- **Se déconnecter partout** depuis le profil, et pour un utilisateur depuis l'onglet
+  Utilisateurs ; changer de mot de passe déconnecte les autres appareils.
+- **Chiffrement des identifiants bancaires** gardés par woob, avec une clé donnée en
+  dehors du dossier de données (voir *À la mise à jour*), et **modification des
+  identifiants** d'une banque connectée, sans perdre ses comptes ni ses transactions.
+- **Administration → Appareils** : tous les appareils de l'instance, et leur suppression.
+- La case **Transaction vérifiée** est en haut de la fenêtre d'une transaction, à côté du montant.
+- Le bandeau d'une nouvelle version se remarque mieux et se ferme d'un clic.
+
+**Corrections**
+
+- **Synchronisation** : une même transaction sur deux comptes suivis du foyer n'est plus
+  écartée comme doublon ; changer le numéro d'un compte déplace ses transactions ; une
+  banque dont les identifiants ne se déchiffrent pas n'empêche plus les autres de se
+  synchroniser ; le fichier des banques de woob est remplacé d'un coup, sans risque de le
+  perdre sur une écriture interrompue.
+- **Import d'un relevé** : l'aperçu tient compte du compte choisi.
+- **Réseau local en HTTP** : la connexion ne boucle plus quand `public_url` est en HTTPS.
+- **Agent IA (MCP)** : le refus du jeton dans l'URL renvoie vers OAuth.
+
+**Sécurité**
+
+- La session du portail est gardée dans un cookie `HttpOnly`, et non plus dans le
+  navigateur ; les lectures avec ce cookie depuis un autre site sont refusées.
+- Les sessions sont révoquées au changement de mot de passe, à la suppression d'un
+  utilisateur et par *Se déconnecter partout*.
+- **Agent IA (MCP)** : le jeton dans l'URL (`?token=`) est refusé par défaut, et une
+  session du portail n'y est jamais acceptée.
+- Le dernier administrateur ne peut plus être supprimé ni rétrogradé.
+
+**À la mise à jour**
+
+- **Chiffrer les identifiants bancaires (recommandé)**. Sans rien faire, tout fonctionne
+  comme avant : les identifiants restent en clair dans `data/woob` et la page **Comptes**
+  le signale aux administrateurs. Pour les chiffrer :
+    1. générez une clé : `openssl rand -base64 32` ;
+    2. **gardez-en une copie hors du serveur et de ses sauvegardes** (gestionnaire de mots
+       de passe) : sans elle, il faudra ressaisir les identifiants de chaque banque ;
+    3. donnez-la au conteneur, **jamais dans `data/`** :
+        - Docker Compose : ajoutez `CARBURE_SECRET_KEY=<clé>` dans `docker/.env` et
+          décommentez la ligne `CARBURE_SECRET_KEY` de `docker/docker-compose.yml` ;
+        - Synology : conteneur arrêté → **Modifier** → **Environnement** → variable
+          `CARBURE_SECRET_KEY` (voir [Sécuriser l'installation](synology.md#securiser-linstallation)) ;
+        - ou un secret Docker nommé `carbure_secret_key` ;
+    4. redémarrez Carbure : les identifiants déjà enregistrés sont chiffrés au prochain
+       appel à woob.
+
+    Détails, remplacement de la clé et cas d'erreur :
+    [Chiffrement des identifiants bancaires](securite.md#chiffrement-des-identifiants-bancaires).
+- **Agent IA configuré avec `?token=` dans l'URL** (ChatGPT notamment) : il ne se
+  connecte plus. Passez-le à OAuth ou à l'en-tête `Authorization`, ou réactivez **Autoriser
+  le jeton dans l'URL** dans l'onglet **Agent IA** ; révoquez et recréez les jetons déjà collés
+  dans une URL (voir [Jeton dans l'URL](mcp.md#jeton-dans-lurl)).
+- **Reconnexion** : chacun se reconnecte une fois dans le portail (la session passe dans
+  un cookie). Après un changement de mot de passe depuis l'application mobile, celle-ci
+  revient à son écran de connexion.
+- Quatre migrations : `2026-11-25_transaction_account`, `2026-11-27_user_tokens_valid_after`,
+  `2026-11-28_user_role` et `2026-11-29_category_rule`.
+
 ## 1.13.0 — 23 novembre 2026
 
 **Nouveautés**
