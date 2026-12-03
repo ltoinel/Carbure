@@ -4075,7 +4075,7 @@
                         </div>
                         <div class="form-group">
                             <label for="category-parent">{{ t('categoryParent') }}</label>
-                            <select id="category-parent" v-model.number="categoryForm.parent_category">
+                            <select id="category-parent" v-model.number="categoryForm.parent_category" @change="followParentColor">
                                 <option :value="0">{{ t('categoryTopLevel') }}</option>
                                 <option v-for="p in parentOptions" :key="p.id" :value="Number(p.id)">{{ p.name }}</option>
                             </select>
@@ -4087,7 +4087,7 @@
                             <button v-for="c in categoryColors" :key="c" type="button" class="color-swatch"
                                     :class="{ selected: categoryForm.color === c }" :style="{ background: categoryColor({ color: c }) }"
                                     :title="c" :aria-label="c" role="radio" :aria-checked="categoryForm.color === c ? 'true' : 'false'"
-                                    @click="categoryForm.color = c"></button>
+                                    @click="pickCategoryColor(c)"></button>
                         </div>
                     </div>
                     <div class="form-group">
