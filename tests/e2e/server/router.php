@@ -99,6 +99,8 @@ foreach (parse_ini_file($configCopy) as $key => $value) {
 if ($path === '/api/__e2e/reset') {
     header('Content-Type: application/json');
     try {
+        // The referential of ScamPrint downloaded by a previous test (lab option)
+        @unlink($dataDir . '/cache/scamprint.json');
         // The state kept by the fake woob (bank added, module installed...): a test must
         // not see the bank added by a previous one
         foreach (glob($tmpDir . '/carbure-fake-woob-*') ?: [] as $file) {
