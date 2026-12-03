@@ -56,7 +56,7 @@ signed-in member reads all the household data (see
 |---|---|
 | **User** | Transactions, Budget, Insights, Trends, Tags; **AI agent** and **My profile** in the user menu |
 | **Read-only** | The same tabs as the user, for consultation: the portal offers them no change to the household data (no entry, import, selection, checking, categorization, date, comment, tags or split of a transaction; no budget, copy of the previous month, tag, or insight added, moved or hidden) and the detail of a transaction is shown as text. The server refuses those changes anyway (message "Your account is read-only"). They manage their own profile, two-factor authentication, devices, notifications, access tokens and insight alerts. A **Read-only** badge next to their name is a reminder |
-| **Administrator** | In addition: Rules, Accounts, and the **Administration** menu (Users, Categories, Sync, Mobile push, AI agent, Logs, Settings, Backup, Purge, API); adding and editing insights; enabling the MCP server; database update |
+| **Administrator** | In addition: Rules, Accounts, and the **Administration** menu (Users, Categories, Sync, Mobile push, AI agent, Logs, Settings, Backup, Purge, Lab, API); adding and editing insights; enabling the MCP server; database update |
 
 The administration pages (Rules, Categories, Accounts, Users) and the
 Insights and AI agent tabs share the same layout: a header with the title and the help, and
@@ -653,6 +653,33 @@ purge is only accepted **from the local network**: behind a reverse proxy, a
 public address in `X-Forwarded-For`, `X-Real-IP` or `Forwarded` refuses it, and the tab
 says so.
 
+## Lab (Administration menu) { #lab-menu-administration }
+
+The **Lab** tab gathers **experimental** options, disabled by default: they may change or
+disappear from one version to the next.
+
+**Labels reported as scams (ScamPrint)** compares the labels of the transactions with
+[ScamPrint](https://github.com/ltoinel/ScamPrint), an open referential (MIT license) of
+suspicious bank labels reported publicly: SEPA direct debits without a mandate, hidden
+card subscriptions… Once the option is enabled:
+
+- the server downloads the French referential (`bsl-fr.yaml`) from GitHub, right away then
+  at most once a day (at the synchronization or when the tab is opened), and keeps it in
+  `data/cache/scamprint.json`. Nothing about the instance or its transactions is sent; a
+  failed download keeps the previous list, and the tab shows the error;
+- only the **labels** are checked: the normalization of the referential (upper case, no
+  accents, bank prefixes and dates removed), the patterns of its entries on their channel
+  (card, SEPA direct debit, incoming transfer, PayPal, taken from the type of the transaction
+  or its label) and its allowlist. The scoring heuristics are not applied;
+- a matching transaction has a **Reported** badge in the list; its detail explains the kind
+  of scam, the advice and what to do (texts of the referential, in French), the reliability
+  of the signal, the public reports and where to report a fraud;
+- a new synchronized transaction that matches is notified to the household (type **Label
+  reported as a scam** of [My profile](#mon-profil) > Notifications, push by default).
+
+A match is a **signal** ("label reported by other victims"), never a proof of fraud
+(`GET`/`PUT /lab`, `GET /lab/scamprint`).
+
 ## API (Administration menu) { #api-menu-administration }
 
 The documentation of the REST API (Swagger UI from `/swagger/`, described by
@@ -678,8 +705,9 @@ Four sub-tabs, like the administration: **Profile**, **Two-factor authentication
   the header icon (see [Themes](#themes-et-preferences-du-systeme)).
 - **Notifications**: a table of notification type × channel (**Mobile app push**, on
   the iOS or Android app through the Carbure Push relay, and email)
-  for synchronization, "Notify" rules, large expenses and exceeded
-  budgets (disabled by default). Each box is saved right away; notifications
+  for synchronization, "Notify" rules, large expenses, exceeded
+  budgets (disabled by default) and labels reported as scams ([Lab](#lab-menu-administration)
+  option ScamPrint). Each box is saved right away; notifications
   are sent in the profile's **language**. The settings of an alert are below its
   label, in the table, and are saved on validation or when leaving the field (an
   invalid value is flagged below the field and is not sent):

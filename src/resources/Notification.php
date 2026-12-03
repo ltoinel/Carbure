@@ -34,9 +34,10 @@ final class Notification {
      * Kinds of notification: result of a synchronization, new transaction matching a
      * rule marked "notify", large expense (alert threshold of the user), spending of a
      * budget over the budget threshold of the user (BudgetAlert), value of an insight above or
-     * below a threshold of the user (InsightAlert)
+     * below a threshold of the user (InsightAlert), new transaction whose label is a scam
+     * reported in ScamPrint (lab option)
      */
-    const KINDS = ['sync', 'rule', 'expense', 'budget', 'insight'];
+    const KINDS = ['sync', 'rule', 'expense', 'budget', 'insight', 'scam'];
 
     /** Channels of a notification, and whether each one is on without a choice of the user */
     const DEFAULTS = ['push' => true, 'email' => false];
@@ -75,7 +76,7 @@ final class Notification {
      * settings of his alerts; the kinds, channels and settings not sent are kept.
      *
      * @param array<mixed>          $preferences     {kind: {push?, email?}}: kind sync, rule, expense,
-     *                                               budget or insight, each channel true, false, "true",
+     *                                               budget, insight or scam, each channel true, false, "true",
      *                                               "false", 1 or 0 (optional)
      * @param int|float|string|null $budgetThreshold Percent of a budget whose spending alerts
      *                                               (kind budget): integer from 50 to 200 (optional)
@@ -273,7 +274,7 @@ final class Notification {
      * that fails is logged and does not stop the other one (nor the synchronization).
      *
      * @param int    $userId The user
-     * @param string $kind   sync, rule, expense, budget or insight
+     * @param string $kind   sync, rule, expense, budget, insight or scam
      * @param string $title  Title (subject of the email)
      * @param string $body   Text
      * @param int    $badge  Badge of the app icon (push)

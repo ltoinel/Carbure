@@ -68,7 +68,7 @@ erDiagram
     }
     user_notification {
         int user_id PK
-        varchar kind PK "sync, rule, expense, budget, insight"
+        varchar kind PK "sync, rule, expense, budget, insight, scam"
         tinyint push "1 par défaut"
         tinyint email "0 par défaut"
     }

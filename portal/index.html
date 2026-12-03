@@ -772,6 +772,9 @@
                                             <span v-else-if="transactionParts(transaction).length" class="split-badge">
                                                 <span class="material-icons" aria-hidden="true">call_split</span>{{ t('splitBankAmount', { amount: formatAmount(transactionBankAmount(transaction)) + ' ' + currencySymbol }) }}
                                             </span>
+                                            <span v-if="transaction.scam" class="scam-badge" :title="t('scamBadgeTitle')">
+                                                <span class="material-icons" aria-hidden="true">report</span>{{ t('scamBadge') }}
+                                            </span>
                                         </div>
                                         <p v-if="transaction.comment" class="transaction-comment" :title="transaction.comment">
                                             <span class="material-icons" aria-hidden="true">chat_bubble_outline</span>
@@ -2454,6 +2457,47 @@
                     </section>
                 </div>
 
+                <div v-else-if="activeTab === 'lab'" key="lab" class="tab-panel">
+                    <section class="trends-card config-card lab-card" aria-labelledby="lab-title">
+                        <div class="panel-header">
+                            <div>
+                                <h2 id="lab-title">{{ t('labTitle') }}</h2>
+                                <p class="rules-help">{{ t('labHelp') }}</p>
+                            </div>
+                        </div>
+                        <div v-if="loadingLab && !labScamprint" class="loading">
+                            <div class="material-icons spin" aria-hidden="true">refresh</div>
+                            <p>{{ t('loadingMessage') }}</p>
+                        </div>
+                        <div v-else-if="labScamprint" class="lab-option">
+                            <h3 class="lab-option-title">{{ t('labScamprintTitle') }}</h3>
+                            <p class="rules-help">
+                                {{ t('labScamprintHelp') }}
+                                <a :href="labScamprint.source" target="_blank" rel="noopener noreferrer">{{ t('labScamprintSource') }}</a>
+                            </p>
+                            <div class="rules-switch-row">
+                                <label class="toggle-switch" :class="{ on: labScamprint.enabled }">
+                                    <input type="checkbox" role="switch" :checked="labScamprint.enabled" :disabled="switchingScamprint" @change="toggleScamprint" />
+                                    <span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span>
+                                    <span class="toggle-label">{{ t('labScamprintSwitch') }}</span>
+                                </label>
+                            </div>
+                            <dl v-if="labScamprint.enabled || labScamprint.entries" class="transaction-detail-list lab-status">
+                                <dt>{{ t('labScamprintEntries') }}</dt><dd class="lab-scamprint-entries">{{ labScamprint.entries }}</dd>
+                                <template v-if="labScamprint.updated_at">
+                                    <dt>{{ t('labScamprintUpdated') }}</dt><dd>{{ formatDate(labScamprint.updated_at) }}</dd>
+                                </template>
+                                <template v-if="labScamprint.checked_at">
+                                    <dt>{{ t('labScamprintChecked') }}</dt><dd>{{ formatDate(labScamprint.checked_at) }}</dd>
+                                </template>
+                            </dl>
+                            <p v-if="labScamprint.error" class="sync-step-error lab-error" role="alert">
+                                <span class="material-icons" aria-hidden="true">error_outline</span>{{ t('labScamprintError', { error: labScamprint.error }) }}
+                            </p>
+                        </div>
+                    </section>
+                </div>
+
                 <div v-else-if="activeTab === 'agents'" key="agents" class="tab-panel">
                     <div class="trends-view">
                         <section class="trends-card">
@@ -3304,6 +3348,46 @@
                             </template>
                         </template>
                     </dl>
+                    <!-- Label reported in ScamPrint (lab option): a signal, never a verdict -->
+                    <section v-if="transactionDetail.scam" class="scam-detail" aria-labelledby="scam-detail-title">
+                        <h4 id="scam-detail-title" class="detail-section-title">
+                            <span class="material-icons" aria-hidden="true">report</span>{{ t('scamDetailTitle') }}
+                        </h4>
+                        <p class="scam-detail-intro">{{ t('scamDetailIntro') }}</p>
+                        <!-- Texts of the referential, in French -->
+                        <p v-if="transactionDetail.scam.advice" class="scam-detail-advice" lang="fr">{{ transactionDetail.scam.advice }}</p>
+                        <dl class="transaction-detail-list scam-detail-list">
+                            <template v-if="transactionDetail.scam.category_text">
+                                <dt>{{ t('scamCategory') }}</dt><dd lang="fr">{{ transactionDetail.scam.category_text }}</dd>
+                            </template>
+                            <template v-if="transactionDetail.scam.remedy">
+                                <dt>{{ t('scamRemedy') }}</dt><dd lang="fr">{{ transactionDetail.scam.remedy }}</dd>
+                            </template>
+                            <dt>{{ t('scamConfidence') }}</dt><dd>{{ scamConfidenceText(transactionDetail.scam.confidence) }}</dd>
+                        </dl>
+                        <template v-if="transactionDetail.scam.sources && transactionDetail.scam.sources.length">
+                            <h5 class="scam-detail-subtitle">{{ t('scamSources') }}</h5>
+                            <ul class="scam-detail-links">
+                                <li v-for="url in transactionDetail.scam.sources" :key="url">
+                                    <a :href="url" target="_blank" rel="noopener noreferrer">{{ url }}</a>
+                                </li>
+                            </ul>
+                        </template>
+                        <template v-if="scamprintInfo && scamprintInfo.resources.length">
+                            <h5 class="scam-detail-subtitle">{{ t('scamReport') }}</h5>
+                            <ul class="scam-detail-links">
+                                <li v-for="resource in scamprintInfo.resources" :key="resource.url">
+                                    <a :href="resource.url" target="_blank" rel="noopener noreferrer">{{ resource.name }}</a>
+                                    <span v-if="resource.usage" lang="fr"> : {{ resource.usage }}</span>
+                                </li>
+                            </ul>
+                        </template>
+                        <p class="scam-detail-source">
+                            {{ t('scamSourceOf') }}
+                            <a href="https://github.com/ltoinel/ScamPrint" target="_blank" rel="noopener noreferrer">ScamPrint</a>
+                            ({{ transactionDetail.scam.id }})
+                        </p>
+                    </section>
                     <template v-if="!isViewer">
                     <div class="form-group">
                         <label for="detail-date">{{ t('transactionCountedOn') }}</label>

@@ -28,6 +28,12 @@ The libraries of the portal are served from [`portal/vendor/`](portal/vendor/REA
 | Roboto | OFL-1.1 |
 | Material Icons | Apache-2.0 |
 
+## ScamPrint
+
+The lab option ScamPrint downloads the referential [ScamPrint](https://github.com/ltoinel/ScamPrint)
+(MIT license); its tests use a copy of `bsl-fr.yaml` in
+[`tests/fixtures/scamprint/`](tests/fixtures/scamprint/).
+
 ## Teaser music
 
 The music of the [teaser](https://www.youtube.com/watch?v=PUCd27oJkig) is

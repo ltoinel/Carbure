@@ -56,7 +56,7 @@ voit : chaque membre connecté lit toutes les données du foyer (voir
 |---|---|
 | **Utilisateur** | Transactions, Budget, Insights, Tendances, Tags ; **Agent IA** et **Mon profil** dans le menu utilisateur |
 | **Lecture seule** | Les mêmes onglets que l'utilisateur, en consultation : le portail ne lui propose aucune modification des données du foyer (ni saisie, import, sélection, pointage, catégorisation, date, commentaire, tags ou découpage d'une transaction ; ni budget, copie du mois précédent, tag, ou insight ajouté, déplacé ou masqué) et le détail d'une transaction s'affiche en texte. Le serveur les refuse de toute façon (message « Votre compte est en lecture seule »). Il gère son propre profil, sa double authentification, ses appareils, ses notifications, ses jetons d'accès et ses alertes d'insight. Un badge **Lecture seule** le rappelle à côté de son nom |
-| **Administrateur** | En plus : Règles, Comptes, et le menu **Administration** (Utilisateurs, Catégories, Synchro, Push mobile, Agent IA, Logs, Paramètres, Sauvegarde, Purge, API) ; ajout et modification des insights ; activation du serveur MCP ; mise à jour de la base de données |
+| **Administrateur** | En plus : Règles, Comptes, et le menu **Administration** (Utilisateurs, Catégories, Synchro, Push mobile, Agent IA, Logs, Paramètres, Sauvegarde, Purge, Lab, API) ; ajout et modification des insights ; activation du serveur MCP ; mise à jour de la base de données |
 
 Les pages d'administration (Règles, Catégories, Comptes, Utilisateurs) et les onglets
 Insights et Agent IA suivent la même présentation : un en-tête avec le titre et l'aide, et
@@ -664,6 +664,35 @@ purge n'est acceptée que **depuis le réseau local** : derrière un reverse pro
 adresse publique dans `X-Forwarded-For`, `X-Real-IP` ou `Forwarded` la refuse, et l'onglet
 le signale.
 
+## Lab (menu Administration)
+
+L'onglet **Lab** regroupe des options **expérimentales**, désactivées par défaut : elles
+peuvent changer ou disparaître d'une version à l'autre.
+
+**Libellés signalés comme arnaques (ScamPrint)** compare les libellés des transactions à
+[ScamPrint](https://github.com/ltoinel/ScamPrint), un référentiel ouvert (licence MIT) de
+libellés bancaires suspects signalés publiquement : prélèvements SEPA sans mandat,
+abonnements cachés par carte… Une fois l'option activée :
+
+- le serveur télécharge le référentiel français (`bsl-fr.yaml`) depuis GitHub, aussitôt
+  puis au plus une fois par jour (à la synchronisation ou à l'ouverture de l'onglet), et le
+  garde dans `data/cache/scamprint.json`. Rien n'est envoyé sur l'instance ni sur ses
+  transactions ; un téléchargement qui échoue garde la liste précédente, et l'onglet affiche
+  l'erreur ;
+- seuls les **libellés** sont vérifiés : la normalisation du référentiel (majuscules, sans
+  accents, préfixes de la banque et dates retirés), les motifs de ses entrées sur leur canal
+  (carte, prélèvement SEPA, virement reçu, PayPal, déduit du type de l'opération ou de son
+  libellé) et sa liste blanche. Les heuristiques de score ne sont pas appliquées ;
+- une transaction qui correspond porte un badge **Signalé** dans la liste ; son détail
+  explique le type d'arnaque, le conseil et que faire (textes du référentiel, en français),
+  la fiabilité du signal, les signalements publics et où signaler une fraude ;
+- une nouvelle transaction synchronisée qui correspond est notifiée au foyer (type
+  **Libellé signalé comme arnaque** de [Mon profil](#mon-profil) > Notifications, push par
+  défaut).
+
+Une correspondance est un **signal** (« libellé signalé par d'autres victimes »), jamais
+une preuve de fraude (`GET`/`PUT /lab`, `GET /lab/scamprint`).
+
 ## API (menu Administration)
 
 La documentation de l'API REST (Swagger UI de `/swagger/`, décrite par
@@ -689,8 +718,9 @@ Quatre sous-onglets, comme l'administration : **Profil**, **Double authentificat
   l'icône de l'en-tête (voir [Thèmes](#themes-et-preferences-du-systeme)).
 - **Notifications** : un tableau type de notification × canal (**Push app mobile**, sur
   l'app iOS ou Android via le relais Carbure Push, et email)
-  pour la synchronisation, les règles « Notifier », les dépenses importantes et les budgets
-  dépassés (désactivés par défaut). Chaque case s'enregistre aussitôt ; les notifications
+  pour la synchronisation, les règles « Notifier », les dépenses importantes, les budgets
+  dépassés (désactivés par défaut) et les libellés signalés comme arnaques (option
+  [Lab](#lab-menu-administration) ScamPrint). Chaque case s'enregistre aussitôt ; les notifications
   sont envoyées dans la **langue** du profil. Les réglages d'une alerte sont sous son
   libellé, dans le tableau, et s'enregistrent à la validation ou en quittant le champ (une
   valeur invalide est signalée sous le champ et n'est pas envoyée) :

@@ -622,7 +622,7 @@ Details: [Web portal](portail.md#accessibilite).
 ## Administration { #administration }
 
 The **Rules** and **Accounts** tabs, and the **Administration** menu
-(**Users**, **Devices**, **Categories**, **Logs**, **Settings**, **Sync**, **Mobile push**, **AI agent**, **Backup**, **Purge**, **API**) are reserved for administrators; other
+(**Users**, **Devices**, **Categories**, **Logs**, **Settings**, **Sync**, **Mobile push**, **AI agent**, **Backup**, **Purge**, **Lab**, **API**) are reserved for administrators; other
 users open **AI agent** from their menu.
 
 - **Users**: creation, editing (including the profile), deletion, last
@@ -652,6 +652,12 @@ users open **AI agent** from their menu.
 - **Purge**: to start again from scratch, deletion of every row of the chosen data
   (with the data that depends on it), after confirmation, from the local network
   only; bank accounts, users and settings kept.
+- **Lab**: experimental options, disabled by default. **ScamPrint** compares the labels
+  of the transactions with an open referential of labels reported as scams (SEPA direct
+  debits without a mandate, hidden subscriptions), downloaded from GitHub once a day:
+  **Reported** badge in the list, advice and sources in the detail, notification at the
+  synchronization. A signal, never a proof of fraud (see
+  [Lab](portail.md#lab-menu-administration)).
 - **API**: the API documentation (Swagger UI) in the portal; "Try it out" calls
   the API with the administrator's session.
 - **Database update**: when a new version changes the database, a banner

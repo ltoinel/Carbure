@@ -239,7 +239,7 @@ test('lists the web browsers of the logins, the current one marked, and removes 
 /**
  * Checkbox of a channel of a kind of notification
  * @param {import('@playwright/test').Page} page
- * @param {string} kind - sync, rule, expense, budget or insight
+ * @param {string} kind - sync, rule, expense, budget, insight or scam
  * @param {string} channel - push or email
  */
 function notification(page, kind, channel) {
@@ -251,7 +251,7 @@ test('chooses the channels of each notification', async ({ userPage: page, api }
     await openProfile(page, 'notificationsTitle');
 
     // Default: pushed, not emailed; no SMTP server, the email channel tells why
-    for (const kind of ['sync', 'rule', 'expense']) {
+    for (const kind of ['sync', 'rule', 'expense', 'scam']) {
         await expect(notification(page, kind, 'push')).toBeChecked();
         await expect(notification(page, kind, 'email')).not.toBeChecked();
         await expect(notification(page, kind, 'email')).toBeDisabled();
@@ -261,7 +261,7 @@ test('chooses the channels of each notification', async ({ userPage: page, api }
     // checkbox disabled and greyed, the reason readable under the table
     await expect(page.getByRole('columnheader', { name: tr('notificationsChannel_push') })).toBeVisible();
     await expect(page.locator('#notifications-push-unavailable')).toContainText(tr('notificationsPushUnavailable'));
-    for (const kind of ['sync', 'rule', 'expense', 'budget', 'insight']) {
+    for (const kind of ['sync', 'rule', 'expense', 'budget', 'insight', 'scam']) {
         await expect(notification(page, kind, 'push')).toBeDisabled();
     }
     await expect(notification(page, 'sync', 'push')).toBeChecked();

@@ -19,6 +19,7 @@ use Carbure\Lib\Jwt;
 use Carbure\Lib\Logger;
 use Carbure\Lib\Messages;
 use Carbure\Lib\RuleMatcher;
+use Carbure\Lib\ScamPrint;
 use Carbure\Lib\Webservice;
 use Carbure\Lib\Woob;
 use Carbure\Lib\WoobRepository;
@@ -1050,6 +1051,7 @@ final class Bank {
         self::notifyBankUsers($bankId, $status, $error);
         self::alertLargeExpenses($bankId, $created);
         self::alertRuleMatches($created);
+        self::alertScams($created);
 
         // The clients see the account as soon as it is synchronized, not at the end of
         // the synchronization of every account
@@ -1355,6 +1357,41 @@ final class Bank {
         }
         if ($sent > 0) {
             Logger::info("$sent rule notification(s) sent");
+        }
+        return $sent;
+    }
+
+    /**
+     * Notify the household of the new transactions whose label is a scam reported in
+     * ScamPrint (lab option, off by default): one notification per transaction and user.
+     * The referential is downloaded again first when it is a day old.
+     *
+     * @param array<array<string, mixed>> $transactions The new transactions (label, type, amount, date)
+     * @return int The number of notifications sent
+     */
+    public static function alertScams(array $transactions): int
+    {
+        if (empty($transactions) || !ScamPrint::enabled()) {
+            return 0;
+        }
+        ScamPrint::refresh();
+        $users = Db::select("SELECT id, language FROM users", "")->fetch_all(MYSQLI_ASSOC);
+        $sent = 0;
+        foreach ($transactions as $transaction) {
+            $label = stripslashes((string)$transaction['label']);
+            if (ScamPrint::match($label, (int)($transaction['type'] ?? 0), (float)$transaction['amount']) === null) {
+                continue;
+            }
+            foreach ($users as $user) {
+                $language = (string)$user['language'];
+                Notification::notify((int)$user['id'], 'scam', Messages::t($language, 'scam_title'),
+                    Messages::transaction($language, $label, (float)$transaction['amount'], $transaction['date'] ?? null),
+                    Transaction::countUnpointed());
+                $sent++;
+            }
+        }
+        if ($sent > 0) {
+            Logger::info("$sent ScamPrint notification(s) sent");
         }
         return $sent;
     }
