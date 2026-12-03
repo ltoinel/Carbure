@@ -175,17 +175,22 @@ jobs:
             }' release.json > payload.json
           curl -fsS --retry 3 -H "Content-Type: application/json" --data @payload.json "$WEBHOOK"
 
-  docker:
-    name: Docker image
+  # One runner per architecture, arm64 built natively (no QEMU emulation). The images
+  # are pushed by digest only: the job "Docker image" gathers them under the tags
+  docker-build:
+    name: Docker image (${{ matrix.arch }})
     needs: [tag, ci]
-    runs-on: ubuntu-latest
-    # Usually under 10 minutes (two architectures, arm64 emulated by QEMU)
-    timeout-minutes: 60
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
     permissions:
       contents: read
-      # Signed attestation of the build provenance of the image (artifact attestation)
-      id-token: write
-      attestations: write
     steps:
       # Docker Hub account: secrets DOCKERHUB_USERNAME and DOCKERHUB_TOKEN (access token
       # with Read & Write), image docker.io/ltoinel/carbure
@@ -204,7 +209,82 @@ jobs:
           persist-credentials: false
           ref: refs/tags/${{ env.TAG }}
 
-      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      # Labels and annotations of the image (its tags are set by the job "Docker image")
+      - id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: docker.io/ltoinel/carbure
+          tags: |
+            type=semver,pattern={{version}},value=${{ env.TAG }}
+
+      - id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: docker/Dockerfile
+          platforms: linux/${{ matrix.arch }}
+          outputs: type=image,name=docker.io/ltoinel/carbure,push-by-digest=true,name-canonical=true,push=true
+          build-args: |
+            CARBURE_VERSION=${{ env.TAG }}
+          labels: ${{ steps.meta.outputs.labels }}
+          annotations: ${{ steps.meta.outputs.annotations }}
+          # Bill of materials and build provenance attached to the image
+          sbom: true
+          provenance: mode=max
+
+      # Demo image (docker/demo/Dockerfile): the image just pushed, with MariaDB and the
+      # demonstration data inside (docker run --rm -p 8080:80 ltoinel/carbure:demo)
+      - id: build-demo
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: docker/demo/Dockerfile
+          platforms: linux/${{ matrix.arch }}
+          outputs: type=image,name=docker.io/ltoinel/carbure,push-by-digest=true,name-canonical=true,push=true
+          # The regular image of this release and architecture, by its digest
+          build-args: |
+            BASE=docker.io/ltoinel/carbure@${{ steps.build.outputs.digest }}
+          sbom: true
+          provenance: mode=max
+
+      - name: Export the digests
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+          DIGEST_DEMO: ${{ steps.build-demo.outputs.digest }}
+        run: |
+          mkdir -p digests/carbure digests/demo
+          touch "digests/carbure/${DIGEST#sha256:}" "digests/demo/${DIGEST_DEMO#sha256:}"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: digests-${{ matrix.arch }}
+          path: digests/
+          if-no-files-found: error
+          retention-days: 1
+
+  docker:
+    name: Docker image
+    needs: [tag, docker-build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      # Signed attestation of the build provenance of the image (artifact attestation)
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: digests-*
+          path: digests
+          merge-multiple: true
 
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
@@ -215,6 +295,8 @@ jobs:
 
       - id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        env:
+          DOCKER_METADATA_ANNOTATIONS_LEVELS: index
         with:
           images: docker.io/ltoinel/carbure
           # 1.2.0 and v1.2.0 give the tag 1.2.0; 1.2 only for the highest 1.2.x release
@@ -226,35 +308,6 @@ jobs:
             type=semver,pattern={{major}}.{{minor}},value=${{ env.TAG }},enable=${{ needs.tag.outputs.minor == 'true' }}
             type=raw,value=latest,enable=${{ needs.tag.outputs.latest == 'true' }}
 
-      - id: build
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          file: docker/Dockerfile
-          platforms: linux/amd64,linux/arm64
-          push: true
-          build-args: |
-            CARBURE_VERSION=${{ env.TAG }}
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          annotations: ${{ steps.meta.outputs.annotations }}
-          # Bill of materials and build provenance attached to the image
-          sbom: true
-          provenance: mode=max
-
-      # Provenance signed by GitHub (Sigstore), pushed next to the image on Docker Hub:
-      # gh attestation verify oci://docker.io/ltoinel/carbure:<version> --owner ltoinel
-      # No storage record: only available for the repositories of an organization
-      - name: Attest the provenance of the image
-        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
-        with:
-          subject-name: docker.io/ltoinel/carbure
-          subject-digest: ${{ steps.build.outputs.digest }}
-          push-to-registry: true
-          create-storage-record: false
-
-      # Demo image (docker/demo/Dockerfile): the image just pushed, with MariaDB and the
-      # demonstration data inside (docker run --rm -p 8080:80 ltoinel/carbure:demo).
       # <version>-demo for each release, demo with latest (highest release)
       - id: meta-demo
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
@@ -265,24 +318,49 @@ jobs:
             type=semver,pattern={{version}},value=${{ env.TAG }},suffix=-demo
             type=raw,value=demo,enable=${{ needs.tag.outputs.latest == 'true' }}
 
-      - id: build-demo
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+      # One multi-architecture image (index) per tag, from the images of each runner;
+      # their SBOM and provenance are kept
+      - name: Create the multi-architecture images
+        id: images
+        env:
+          META: ${{ steps.meta.outputs.json }}
+          META_DEMO: ${{ steps.meta-demo.outputs.json }}
+        run: |
+          # $1: output of metadata-action, $2: folder of the digests; prints the digest
+          create() {
+            local args=() tag annotation digest
+            while read -r tag; do args+=(-t "$tag"); done < <(jq -r '.tags[]' <<< "$1")
+            # Annotations of the index only (the images keep their own)
+            while read -r annotation; do args+=(--annotation "$annotation"); done \
+              < <(jq -r '.annotations[] | select(startswith("index:"))' <<< "$1")
+            for digest in "$2"/*; do
+              args+=("docker.io/ltoinel/carbure@sha256:${digest##*/}")
+            done
+            docker buildx imagetools create "${args[@]}" >&2
+            docker buildx imagetools inspect "$(jq -r '.tags[0]' <<< "$1")" \
+              --format '{{json .Manifest}}' | jq -r .digest
+          }
+          # Assignments first: a failure of create stops the step
+          digest=$(create "$META" digests/carbure)
+          digest_demo=$(create "$META_DEMO" digests/demo)
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "digest-demo=$digest_demo" >> "$GITHUB_OUTPUT"
+
+      # Provenance signed by GitHub (Sigstore), pushed next to the image on Docker Hub:
+      # gh attestation verify oci://docker.io/ltoinel/carbure:<version> --owner ltoinel
+      # No storage record: only available for the repositories of an organization
+      - name: Attest the provenance of the image
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
-          context: .
-          file: docker/demo/Dockerfile
-          platforms: linux/amd64,linux/arm64
-          push: true
-          # The regular image of this release, by its digest
-          build-args: |
-            BASE=docker.io/ltoinel/carbure@${{ steps.build.outputs.digest }}
-          tags: ${{ steps.meta-demo.outputs.tags }}
-          sbom: true
-          provenance: mode=max
+          subject-name: docker.io/ltoinel/carbure
+          subject-digest: ${{ steps.images.outputs.digest }}
+          push-to-registry: true
+          create-storage-record: false
 
       - name: Attest the provenance of the demo image
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-name: docker.io/ltoinel/carbure
-          subject-digest: ${{ steps.build-demo.outputs.digest }}
+          subject-digest: ${{ steps.images.outputs.digest-demo }}
           push-to-registry: true
           create-storage-record: false
