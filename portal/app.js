@@ -41,6 +41,7 @@ import { createBackupModule } from './modules/backupModule.js';
 import { createPurgeModule } from './modules/purgeModule.js';
 import { createChangesModule } from './modules/changesModule.js';
 import { createDevicesModule } from './modules/devicesModule.js';
+import { createLabModule } from './modules/labModule.js';
 
 /**
  * Base URL of the API: the portal is served at <server>/portal/ and the API at
@@ -55,7 +56,7 @@ const API_BASE_URL = new URL('../api', new URL('.', window.location.href)).href;
 const DEMO_ACCOUNT = { username: 'demo', password: 'carbure' };
 
 /** Tabs reserved to administrators */
-const ADMIN_TABS = ['rules', 'categories', 'accounts', 'users', 'devices', 'logs', 'config', 'sync', 'push', 'backup', 'purge', 'api'];
+const ADMIN_TABS = ['rules', 'categories', 'accounts', 'users', 'devices', 'logs', 'config', 'sync', 'push', 'backup', 'purge', 'lab', 'api'];
 
 /**
  * Tabs grouped under "Administration" in the navigation of the administrators (the
@@ -73,6 +74,7 @@ const ADMINISTRATION_TABS = [
     { key: 'config', icon: 'tune', label: 'tabSettings' },
     { key: 'backup', icon: 'backup', label: 'tabBackup' },
     { key: 'purge', icon: 'delete_sweep', label: 'tabPurge' },
+    { key: 'lab', icon: 'science', label: 'tabLab' },
     // Swagger UI of the API (/swagger/), framed by the portal
     { key: 'api', icon: 'api', label: 'tabApi' }
 ];
@@ -130,7 +132,8 @@ const app = createApp({
         createBackupModule(() => apiService),
         createPurgeModule(() => apiService),
         createChangesModule(() => apiService),
-        createDevicesModule(() => apiService)
+        createDevicesModule(() => apiService),
+        createLabModule(() => apiService)
     ],
 
     data() {
@@ -576,6 +579,9 @@ const app = createApp({
                     break;
                 case 'purge':
                     this.loadPurgeInfo();
+                    break;
+                case 'lab':
+                    this.loadLab();
                     break;
                 case 'agents':
                     this.loadAgents();

@@ -52,6 +52,8 @@ module.exports = defineConfig({
             APP_ENV: 'e2e',
             CARBURE_TEST_TMP: process.env.CARBURE_TEST_TMP,
             CARBURE_PUSH_URL: `http://127.0.0.1:${process.env.E2E_PUSH_PORT}`,
+            // Referential of ScamPrint (lab option): the copy of the fixtures, not GitHub
+            CARBURE_SCAMPRINT_URL: `file://${path.resolve(__dirname, '../fixtures/scamprint/bsl-fr.yaml')}`,
             // The bank synchronization streams its progress: several requests at a time
             PHP_CLI_SERVER_WORKERS: '4',
             E2E_DB_HOST: process.env.E2E_DB_HOST || '127.0.0.1',

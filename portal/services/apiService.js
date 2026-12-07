@@ -1303,6 +1303,31 @@ export function createApiService(baseUrl, authenticated = false, onUnauthorized 
     }
 
     /**
+     * State of the lab options (administrators); ScamPrint is downloaded again when it is a day old
+     * @returns {Promise<{scamprint: Object}>} scamprint: enabled, source, version, updated_at, entries, checked_at, error
+     */
+    async function fetchLab() {
+        return request(`${baseUrl}/lab`, {}, 'Failed to read the lab options');
+    }
+
+    /**
+     * Turns lab options on or off (administrators): only the ones given change
+     * @param {{scamprint: boolean}} options - The options
+     * @returns {Promise<{scamprint: Object}>} The state, as fetchLab()
+     */
+    async function updateLab(options) {
+        return request(`${baseUrl}/lab`, { method: 'PUT', body: JSON.stringify(options) }, 'Failed to change the lab options');
+    }
+
+    /**
+     * Where to report a fraud and the page of ScamPrint, for a flagged transaction
+     * @returns {Promise<{enabled: boolean, source: string, resources: Array<{name: string, usage: string, url: string}>}>}
+     */
+    async function fetchScamprintInfo() {
+        return request(`${baseUrl}/lab/scamprint`, {}, 'Failed to read the ScamPrint details');
+    }
+
+    /**
      * Public address of the API given to the mobile apps (QR code of the devices)
      * @returns {Promise<{server: (string|null)}>} null without the setting public_url
      */
@@ -1797,6 +1822,9 @@ export function createApiService(baseUrl, authenticated = false, onUnauthorized 
         deleteRule,
         applyRules,
         fetchRuleSettings,
+        fetchLab,
+        updateLab,
+        fetchScamprintInfo,
         updateRuleSettings,
         fetchTrends,
         fetchTrendSeries,

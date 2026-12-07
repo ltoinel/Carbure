@@ -493,6 +493,10 @@ export function createTransactionModule(getApiService) {
                 if (!this.ruleCategories.length && getApiService()) {
                     getApiService().fetchCategories().then(c => { this.ruleCategories = c; }).catch(() => {});
                 }
+                // Label reported in ScamPrint (lab option): where to report a fraud
+                if (transaction.scam && this.loadScamprintInfo) {
+                    this.loadScamprintInfo();
+                }
                 // A read-only member has no picker: the focus goes to the close button of the dialog
                 this.$nextTick(() => (document.querySelector('.modal-form .category-picker-button')
                     || document.querySelector('.modal-form .modal-close'))?.focus());

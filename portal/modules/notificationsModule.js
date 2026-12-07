@@ -14,7 +14,7 @@
  */
 
 /** Kinds of notification, in the order of the table */
-export const NOTIFICATION_KINDS = ['sync', 'rule', 'expense', 'budget', 'insight'];
+export const NOTIFICATION_KINDS = ['sync', 'rule', 'expense', 'budget', 'insight', 'scam'];
 
 /** Bounds of the budget alert threshold, in percent of the budget */
 export const BUDGET_THRESHOLD_MIN = 50;

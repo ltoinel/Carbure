@@ -19,6 +19,7 @@ use Carbure\Lib\Db;
 use Carbure\Lib\Jwt;
 use Carbure\Lib\Logger;
 use Carbure\Lib\Month;
+use Carbure\Lib\ScamPrint;
 use Carbure\Lib\SpendingAnalysis;
 use Carbure\Lib\TransactionSearch;
 use Carbure\Lib\Webservice;
@@ -175,7 +176,7 @@ final class Transaction {
             }
         }
 
-        return Tag::withTags($transactions);
+        return self::withTags($transactions);
     }
 
     /**
@@ -209,7 +210,7 @@ final class Transaction {
         $sql = "SELECT b.* FROM bank_transaction b WHERE $where ORDER BY b.date DESC, b.rdate DESC LIMIT ?";
         $rows = Db::select($sql, $types . 'i', ...[...$params, $limit])->fetch_all(MYSQLI_ASSOC);
 
-        return Tag::withTags($rows);
+        return self::withTags($rows);
     }
 
     /**
@@ -431,7 +432,7 @@ final class Transaction {
             $id = self::create($row, $userId, $origin, $known[$uuid] ?? null);
             if ($id !== null) {
                 $created[] = ['id' => $id, 'label' => $row['label'], 'amount' => (float)$row['amount'], 'uuid' => $uuid,
-                    'date' => $row['rdate'] ?? $row['date'] ?? null];
+                    'date' => $row['rdate'] ?? $row['date'] ?? null, 'type' => (int)$row['type']];
             }
         }
 
@@ -1093,6 +1094,18 @@ final class Transaction {
     }
 
     /**
+     * Transactions as the API returns them: with the ids of their tags and, the lab
+     * option ScamPrint on, the reported scam their label matches (key scam).
+     *
+     * @param list<array<string, mixed>> $transactions The rows
+     * @return list<array<string, mixed>>
+     */
+    private static function withTags(array $transactions): array
+    {
+        return ScamPrint::annotate(Tag::withTags($transactions));
+    }
+
+    /**
      * Clean the label of a transaction.
      *
      * @param string|null $label The label to clean (none: an empty label)
@@ -1277,7 +1290,7 @@ final class Transaction {
     {
         $transaction = self::manualRow($id);
         self::saveComment($transaction['id'], self::commentToStore($comment));
-        return Tag::withTags([self::manualRow($id)])[0];
+        return self::withTags([self::manualRow($id)])[0];
     }
 
     /**
@@ -1357,7 +1370,7 @@ final class Transaction {
             BudgetAlert::check();
             InsightAlert::check();
         }
-        return Tag::withTags([self::manualRow($id)])[0];
+        return self::withTags([self::manualRow($id)])[0];
     }
 
     /**
@@ -1402,7 +1415,7 @@ final class Transaction {
         }
 
         self::replaceSplit($transaction, self::splitParts($parts, (int)$transaction['bank_cents']));
-        return Tag::withTags(Db::select("SELECT * FROM bank_transaction WHERE id = ? OR split_of = ? ORDER BY split_of IS NOT NULL, id",
+        return self::withTags(Db::select("SELECT * FROM bank_transaction WHERE id = ? OR split_of = ? ORDER BY split_of IS NOT NULL, id",
             "ii", $id, $id)->fetch_all(MYSQLI_ASSOC));
     }
 
@@ -1528,7 +1541,7 @@ final class Transaction {
             BudgetAlert::check();
             InsightAlert::check();
         }
-        return Tag::withTags([self::manualRow($id)])[0];
+        return self::withTags([self::manualRow($id)])[0];
     }
 
     /**
@@ -1568,7 +1581,7 @@ final class Transaction {
         if ($comment !== null) {
             self::saveComment($id, $stored);
         }
-        return Tag::withTags([self::manualRow($id)])[0];
+        return self::withTags([self::manualRow($id)])[0];
     }
 
     /**
