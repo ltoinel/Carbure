@@ -321,30 +321,32 @@ la création, la modification et la suppression d'une catégorie aux autres util
 
 [![Lire la vidéo « Carbure : la catégorisation qui travaille pour vous » (YouTube)](assets/videos/regles.jpg){ width="1280" height="720" loading=lazy }<span class="teaser__play" aria-hidden="true"></span>](https://www.youtube.com/watch?v=GLg3n4zoRgI){ .teaser data-youtube="GLg3n4zoRgI" title="Carbure : la catégorisation qui travaille pour vous (YouTube)" }
 
-Une règle associe un **mot-clé** à une catégorie : toute transaction dont le libellé
+Une règle donne sa catégorie aux transactions qui remplissent ses **conditions**. La plus
+courante est une règle simple, un **mot-clé** : toute transaction dont le libellé
 **contient** ce mot-clé reçoit la catégorie (« CARREFOUR » → Supermarché).
 
-- Le mot-clé est enregistré en majuscules, comme les libellés.
-- **Montant (facultatif)** : une règle avec un montant ne s'applique qu'aux transactions de
-  ce montant, **en valeur absolue et au centime près** (« 10 » reconnaît une dépense de
-  -10,00 € comme un revenu de 10,00 €). Deux règles peuvent ainsi partager un mot-clé :
-  « PAYPAL » → Shopping et « PAYPAL · 10,00 € » → Spotify. Un mot-clé n'a qu'une règle
-  sans montant, et qu'une règle par montant.
-- Quand plusieurs règles reconnaissent une transaction, **la première dans l'ordre des
-  règles l'emporte**. Les règles avec un montant sont placées avant celles sans montant,
-  puis dans l'ordre de leur création (l'ordre d'avant la version 1.14.0).
-- **Règles à conditions** (API [`/rule`](api.md#regles-a-conditions-rule), éditeur du
-  portail à venir) : une règle peut combiner plusieurs conditions, **toutes** ou **au moins
-  une** : sur le libellé (contient, commence par, finit par, égal à, ne contient pas), sur
-  le **montant en valeur absolue** (=, ≠, <, ≤, >, ≥) et sur le **sens** (débit ou
-  crédit). Exemple : « libellé contient AMAZON, montant > 50, débit » → Équipement. Pas
-  d'expression régulière. L'ordre des règles est réglable et une règle peut être
-  désactivée sans être supprimée. Les règles par mot-clé sont des règles simples (« libellé
-  contient », « montant = ») : elles restent visibles et modifiables dans l'onglet Règles.
+- **Conditions** (10 au plus par règle) : sur le **libellé** (contient, commence par, finit
+  par, est égal à, ne contient pas ; texte enregistré en majuscules, comme les libellés, les
+  accents comptent), sur le **montant en valeur absolue et au centime près** (=, ≠, <, ≤, >,
+  ≥ : « 10 » reconnaît une dépense de -10,00 € comme un revenu de 10,00 €) et sur le
+  **sens** (débit ou crédit). Pas d'expression régulière.
+- La règle s'applique quand **toutes** ses conditions sont remplies, ou **au moins une**.
+  Exemple : « libellé contient AMAZON, montant > 50, débit » → Équipement.
+- **Ordre des règles** : quand plusieurs règles reconnaissent une transaction, **la première
+  dans l'ordre l'emporte**. L'ordre se change dans l'onglet Règles (flèches monter et
+  descendre, au clavier comme à la souris) ; une nouvelle règle se place à la fin, sauf une règle simple avec
+  un montant (mot-clé + montant), placée avant la première règle sans montant. Deux
+  règles peuvent ainsi partager un mot-clé : « PAYPAL · 10,00 € » → Spotify, ajoutée après
+  « PAYPAL » → Shopping, se place tout de même avant elle. Les règles existantes gardent l'ordre d'avant la version 1.14.0
+  (celles avec un montant d'abord, puis dans l'ordre de leur création).
+- Une règle peut être **désactivée** sans être supprimée : elle ne catégorise plus rien,
+  les transactions gardent leur catégorie.
 - **Créer ou modifier une règle l'applique tout de suite à tout l'historique**, transactions
-  déjà catégorisées comprises ; la fenêtre de la règle indique combien de transactions
-  elle reconnaît et combien sont déjà dans la catégorie. Une règle sans montant laisse les
-  transactions reconnues par une règle avec un montant.
+  déjà catégorisées comprises, là où elle est la première règle à correspondre ; avant
+  d'enregistrer, la fenêtre de la règle indique combien de transactions ses conditions
+  reconnaissent (quelles que soient les autres règles), combien sont déjà dans la
+  catégorie, et les plus récentes. Les applications mobiles créent des
+  règles simples ([`/category/keyword`](api.md#regles-a-conditions-rule)).
 - **Une catégorie choisie à la main n'est jamais écrasée par une règle** : Carbure retient
   l'origine de la catégorie de chaque transaction (règle ou choix à la main depuis le
   portail, les applications mobiles, une répartition ou une saisie à la main). Les

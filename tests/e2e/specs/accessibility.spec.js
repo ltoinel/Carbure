@@ -52,6 +52,31 @@ test('every tab is readable, buttons on hover included', async ({ adminPage: pag
     expect(problems).toEqual([]);
 });
 
+test('the rules and their editor are readable: conditions, preview, a disabled rule (#530)', async ({ adminPage: page }) => {
+    const problems = [];
+    await openTab(page, tr('tabRules'));
+    // A disabled rule in the list
+    await page.getByRole('switch', { name: tr('ruleEnabledOf', { rule: 'SALAIRE' }) }).focus();
+    await page.keyboard.press('Space');
+    await expect(page.locator('.toast')).toHaveText(tr('ruleDisabledToast'));
+    problems.push(...await contrastProblems(page, `${tr('tabRules')} (${tr('ruleStateDisabled')})`));
+
+    // The editor: three conditions, at least one, its preview with the transactions matched
+    await page.getByRole('button', { name: tr('addRuleTitle') }).click();
+    const modal = page.getByRole('dialog', { name: tr('addRuleTitle') });
+    const condition = number => modal.getByRole('group', { name: tr('ruleConditionNumber', { number }), exact: true });
+    await condition(1).getByLabel(tr('ruleConditionValue')).fill('CB');
+    await modal.getByRole('button', { name: tr('ruleConditionAdd') }).click();
+    await condition(2).getByLabel(tr('ruleConditionField')).selectOption('amount');
+    await condition(2).getByLabel(tr('ruleConditionAmount', { currency: '€' })).fill('50');
+    await modal.getByRole('button', { name: tr('ruleConditionAdd') }).click();
+    await condition(3).getByLabel(tr('ruleConditionField')).selectOption('direction');
+    await modal.getByRole('group', { name: tr('ruleMatch') }).getByLabel(tr('ruleMatch_any')).check();
+    await expect(modal.locator('.rule-samples li').first()).toBeVisible();
+    problems.push(...await contrastProblems(page, tr('addRuleTitle')));
+    expect(problems).toEqual([]);
+});
+
 test('the tabs of a read-only member are readable, the detail of a transaction as text included (#539)', async ({ viewerPage: page }) => {
     const problems = [];
     for (const tab of ['tabTransactions', 'tabBudget', 'tabInsights', 'tabTrends', 'tabTags']) {

@@ -34,7 +34,7 @@ test('the error message of the API is the one of the exception', async () => {
 
 test('the stable code and the values of an API error are kept on the exception, to be translated', async () => {
     mockFetch(() => json({ error: 'This keyword already exists', code: 409, uid: 'abc', error_code: 'keyword_exists' }, 409));
-    await assert.rejects(createApiService(BASE, 't').createRule('LOYER', 1),
+    await assert.rejects(createApiService(BASE, 't').createCategory({ name: 'LOYER' }),
         { message: 'This keyword already exists', status: 409, code: 'keyword_exists', params: {} });
 
     mockFetch(() => json({ error: 'Invalid query: Unknown column', code: 400, uid: 'abc', error_code: 'insight_query_failed', params: { cause: 'Unknown column' } }, 400));
@@ -43,7 +43,7 @@ test('the stable code and the values of an API error are kept on the exception, 
 
     // An older server: the message only, no code
     mockFetch(() => json({ error: 'This keyword already exists', code: 409, uid: 'abc' }, 409));
-    const error = await createApiService(BASE, 't').createRule('LOYER', 1).catch(e => e);
+    const error = await createApiService(BASE, 't').createCategory({ name: 'LOYER' }).catch(e => e);
     assert.equal(error.message, 'This keyword already exists');
     assert.equal(error.code, undefined);
 });
@@ -312,16 +312,32 @@ test('rule settings: read with GET, keep_categorized changed with PUT /category/
     assert.deepEqual(JSON.parse(calls[1].options.body), { keep_categorized: true });
 });
 
-test('rules: the optional amount sent with the rule, empty for any amount', async () => {
-    const calls = mockFetch(() => json({ id: 1 }));
+test('rules: read, created, modified, previewed, ordered, deleted and applied with /rule', async () => {
+    const calls = mockFetch(() => json([]));
     const api = createApiService(BASE, 't');
-    await api.createRule('PAYPAL', '3', false, ' 10,50 ');
-    assert.deepEqual(JSON.parse(calls[0].options.body), { keyword: 'PAYPAL', category: 3, notify: false, amount: '10,50' });
-    await api.createRule('PAYPAL', 1);
-    assert.deepEqual(JSON.parse(calls[1].options.body), { keyword: 'PAYPAL', category: 1, notify: false, amount: '' });
-    await api.updateRule(1, 'PAYPAL', 3, true, null);
+    const conditions = [{ field: 'label', operator: 'contains', value: 'PAYPAL' }, { field: 'amount', operator: '=', value: '10,50' }];
+
+    assert.deepEqual(await api.fetchRules(), []);
+    assert.equal(calls[0].url, `${BASE}/rule`);
+    await api.createRule({ category: '3', conditions });
+    assert.equal(calls[1].options.method, 'POST');
+    assert.deepEqual(JSON.parse(calls[1].options.body), { category: 3, conditions, match: 'all', notify: false, enabled: true });
+    await api.updateRule('4', { category: 3, conditions, match: 'any', notify: 1, enabled: false });
     assert.equal(calls[2].options.method, 'PUT');
-    assert.deepEqual(JSON.parse(calls[2].options.body), { id: 1, keyword: 'PAYPAL', category: 3, notify: true, amount: '' });
+    assert.deepEqual(JSON.parse(calls[2].options.body), { id: 4, category: 3, conditions, match: 'any', notify: true, enabled: false });
+    await api.previewRule(conditions, 'any', '');
+    assert.equal(calls[3].url, `${BASE}/rule/count`);
+    assert.deepEqual(JSON.parse(calls[3].options.body), { conditions, match: 'any' });
+    await api.previewRule(conditions, 'all', 2);
+    assert.deepEqual(JSON.parse(calls[4].options.body), { conditions, match: 'all', category: 2 });
+    assert.deepEqual(await api.setRuleOrder([2, 1]), []);
+    assert.equal(calls[5].url, `${BASE}/rule/order`);
+    assert.deepEqual(JSON.parse(calls[5].options.body), { ids: [2, 1] });
+    await api.deleteRule(7);
+    assert.equal(calls[6].url, `${BASE}/rule?id=7`);
+    assert.equal(calls[6].options.method, 'DELETE');
+    await api.applyRules();
+    assert.equal(calls[7].url, `${BASE}/rule/apply`);
 });
 
 test('fetchCategoryTransactions asks only the transactions of the category itself with own (#492)', async () => {

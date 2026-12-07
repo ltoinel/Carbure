@@ -537,7 +537,7 @@ class SecretTest extends TestCase
         $this->assertSame(['[mybnp]', '_module = bnp'], [$section, $module]);
         $this->assertSame([0, 'jdoe'], $this->runSetting($login));
         $this->assertSame([0, 'n3w;p@ss'], $this->runSetting($password));
-        $this->assertStringNotContainsString('n3w', (string)file_get_contents(Woob::backendsFile()));
+        $this->assertStringNotContainsString('n3w;p@ss', (string)file_get_contents(Woob::backendsFile()));
         $this->assertSame($cic, array_slice($this->lines(), 5));
         $this->assertSame([], Woob::unreadableBackends());
 

@@ -124,6 +124,28 @@ test('the trends are read, the management tabs are not offered', async ({ viewer
     }
 });
 
+test('the rules are applied for him, none of them offered to change (#530)', async ({ viewerPage: page, request }) => {
+    // Neither the Rules tab nor, on a phone, its entry of the menu "More"
+    await expect(page.locator('.tabs').getByRole('button', { name: tr('tabRules'), exact: true })).toHaveCount(0);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.locator('.bottom-nav').getByRole('button', { name: tr('navMore') }).click();
+    const menu = page.getByRole('dialog', { name: 'marie' });
+    await expect(menu.getByRole('button', { name: tr('tabAgents') })).toBeVisible();
+    await expect(menu.getByRole('button', { name: tr('tabRules') })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+
+    // The API still reads them to him, and refuses him every change of them
+    const token = (await (await request.post('/api/user/login', { data: { username: 'marie', password: 'marie-password' } })).json()).token;
+    const headers = { Authorization: `Bearer ${token}` };
+    const rules = await (await request.get('/api/rule', { headers })).json();
+    expect(rules.map(rule => rule.conditions[0].value)).toEqual(['SUPERMARCHE', 'RESTAURANT', 'LOYER', 'SALAIRE']);
+    const ids = rules.map(rule => Number(rule.id)).reverse();
+    for (const [method, url, data] of [['put', '/api/rule/order', { ids }], ['post', '/api/rule/count', { conditions: rules[0].conditions }],
+        ['put', '/api/rule', { id: ids[0], category: 5, conditions: rules[3].conditions, enabled: false }], ['post', '/api/rule/apply', {}]]) {
+        expect((await request[method](url, { headers, data })).status(), url).toBe(403);
+    }
+});
+
 test('his own account stays his: profile and AI agent tokens', async ({ viewerPage: page }) => {
     await page.locator('.user-menu-toggle').click();
     await page.getByRole('menuitem', { name: tr('myProfile') }).click();
