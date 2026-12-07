@@ -392,16 +392,30 @@ ne changent pas. Tous les utilisateurs du foyer créent et utilisent les tags.
 
 ## Règles (administrateurs)
 
-Catégorisation automatique : une transaction dont le libellé contient le mot-clé reçoit
-la catégorie choisie. L'onglet montre les règles simples (mot-clé, montant facultatif) ;
-les [règles à conditions](fonctionnalites.md#regles-de-categorisation) créées par l'API
-s'appliquent aussi mais n'y figurent pas encore (leur éditeur arrive dans une prochaine
-version).
+Catégorisation automatique : une transaction qui remplit les conditions d'une règle reçoit
+sa catégorie (voir les [règles de catégorisation](fonctionnalites.md#regles-de-categorisation)).
 
-- **+** : ajout d'une règle (mot-clé + catégorie ou sous-catégorie) dans une modale. Le
-  sélecteur de catégorie affiche l'icône, la couleur et le parent de chaque catégorie,
-  regroupées par type (dépenses, revenus, hors budget), avec une recherche.
-- Liste des règles regroupées par catégorie, filtrable, avec suppression.
+- **Liste des règles dans leur ordre** (numérotées), filtrable par texte ou par catégorie :
+  une règle simple s'affiche par son mot-clé (« LOYER → Logement », avec son montant s'il
+  en a un), les autres par le résumé de leurs conditions (« Libellé commence par « CB » et
+  montant < 50,00 € et débit → Alimentation »). Une cloche marque les règles qui notifient.
+- **Ordre** : les flèches **monter** et **descendre** de chaque règle (boutons, utilisables
+  au clavier) déplacent la règle d'une place ; l'ordre est enregistré pour tout le foyer et
+  la nouvelle position est annoncée aux lecteurs d'écran. Elles sont masquées tant qu'un
+  filtre est saisi. Changer l'ordre ne réapplique rien : **Resynchroniser** le fait.
+- **Interrupteur** de chaque règle : la désactive (« Désactivée », barrée) ou la réactive,
+  ce qui l'applique aussitôt à l'historique.
+- **+** : ajout d'une règle dans une modale, ouverte aussi depuis la suggestion de règle
+  d'une transaction (son libellé en mot-clé, sélectionné pour être raccourci) :
+  - **Conditions** : une ligne par condition (champ libellé, montant ou sens ; comparaison ;
+    valeur), **Ajouter une condition** (10 au plus), la corbeille d'une ligne la retire ;
+  - avec plusieurs conditions, **La règle s'applique quand** toutes les conditions sont
+    remplies ou au moins une ;
+  - la **catégorie** : le sélecteur affiche l'icône, la couleur et le parent de chaque
+    catégorie, regroupées par type (dépenses, revenus, hors budget), avec une recherche ;
+  - l'**aperçu**, mis à jour dès que la saisie s'arrête : le nombre de transactions que les
+    conditions reconnaissent, combien sont déjà dans la catégorie, et les 5 plus récentes ;
+  - **Règle active** et **Envoyer une notification** (voir plus bas).
 - **Resynchroniser** : applique toutes les règles à toutes les transactions de la base,
   déjà catégorisées comprises, et affiche le nombre de transactions recatégorisées. Créer ou
   modifier une règle l'applique aussi immédiatement à tout l'historique, sauf aux
@@ -411,12 +425,12 @@ version).
   la création ou la modification d'une règle ne touchent que les transactions sans
   catégorie ou catégorisées par une règle (l'aide du bouton, la fenêtre de la règle et le message affiché le
   rappellent).
-- Un clic sur une règle ouvre sa fenêtre : modifier le mot-clé et la catégorie, voir combien
-  de transactions contiennent le mot-clé (et combien sont déjà dans la catégorie), la
-  supprimer (corbeille), et cocher **Envoyer une notification** : chaque nouvelle
-  transaction synchronisée qui correspond à la règle envoie une notification à tous les
-  utilisateurs du foyer (cloche sur la règle), en push ou par email selon les
+- Un clic sur une règle ouvre la même fenêtre : modifier ses conditions et sa catégorie,
+  voir son aperçu, la supprimer (corbeille), et cocher **Envoyer une notification** :
+  chaque nouvelle transaction synchronisée qui correspond à la règle envoie une
+  notification à tous les utilisateurs du foyer, en push ou par email selon les
   **Notifications** du profil de chacun.
+- Un membre en lecture seule n'a pas l'onglet Règles.
 
 ## Catégories (administrateurs)
 
@@ -424,7 +438,8 @@ Arborescence des catégories (un niveau de sous-catégories) regroupée par type
 revenus, hors budget). **+** ajoute une catégorie, le crayon la modifie (dans une modale),
 la corbeille la supprime. Le **+** d'une ligne de catégorie principale ajoute une
 sous-catégorie : la modale s'ouvre avec ce parent et son type déjà choisis. L'icône et la couleur se choisissent parmi celles que
-les applications mobiles savent afficher, avec un aperçu. Supprimer une catégorie fait passer ses
+les applications mobiles savent afficher, avec un aperçu ; une nouvelle sous-catégorie prend
+la couleur de son parent, tant qu'aucune autre n'est choisie. Supprimer une catégorie fait passer ses
 transactions en « Non catégorisé » et supprime ses budgets et règles ; une catégorie qui a
 des sous-catégories ne peut pas être supprimée. La catégorie « Non catégorisé » (0) est
 protégée.

@@ -1,9 +1,18 @@
-// Rules tab (administrators): categorization rules by keyword
-const { test, expect, tr, openTab, pickCategory, currentMonth } = require('../fixtures');
+// Rules tab (administrators): categorization rules with conditions (/rule), in their order
+const { test, expect, tr, openTab, pickCategory, currentMonth, euros } = require('../fixtures');
 const { contrastProblems } = require('../a11y');
 
-/** Button of a rule, by its keyword */
-const rule = (page, keyword) => page.getByRole('button', { name: `${tr('editRule')} ${keyword}` });
+/** Button opening a rule, by its summary and its category */
+const rule = (page, label, category) => page.getByRole('button', { name: tr('ruleEditOf', { rule: label, category }), exact: true });
+
+/** Row of a rule in the list, by its summary and its category */
+const row = (page, label, category) => page.locator('.rule-row').filter({ has: rule(page, label, category) });
+
+/** Group of the fields of a condition of the editor (1 for the first one) */
+const condition = (modal, number) => modal.getByRole('group', { name: tr('ruleConditionNumber', { number }), exact: true });
+
+/** Summaries of the rules of the list, in their order */
+const summaries = page => page.locator('.rule-row .rule-conditions');
 
 /** Click the button applying the rules, named by its visible text and described by its mode */
 async function applyRules(page, help) {
@@ -12,38 +21,65 @@ async function applyRules(page, help) {
     await button.click();
 }
 
-test('lists the rules grouped by category, with a filter', async ({ adminPage: page }) => {
+/** Transactions of the current month, by label: their category */
+async function categories(api) {
+    const { month, year } = currentMonth();
+    const transactions = await (await api.get(`/api/transaction?month=${month}&year=${year}`)).json();
+    return label => Number(transactions.find(t => t.label === label).category);
+}
+
+test('lists the rules in their order, the simple ones by their keyword, with a filter', async ({ adminPage: page }) => {
     await openTab(page, tr('tabRules'));
 
     await expect(page.getByRole('heading', { name: tr('rulesCount', { count: 4 }) })).toBeVisible();
-    await expect(page.locator('.rules-group')).toHaveCount(4);
+    await expect(summaries(page)).toHaveText(['SUPERMARCHE', 'RESTAURANT', 'LOYER', 'SALAIRE']);
+    await expect(page.locator('.rule-row .rule-position')).toHaveText(['1', '2', '3', '4']);
+    await expect(page.getByText(tr('ruleOrderHelp'))).toBeVisible();
     // LOYER notifies the household: bell and light red background
-    await expect(rule(page, 'LOYER').locator('.rule-notify')).toBeVisible();
-    await expect(rule(page, 'LOYER')).toHaveClass(/rule-chip-notify/);
+    await expect(row(page, 'LOYER', 'Logement').locator('.rule-notify')).toBeVisible();
+    await expect(row(page, 'LOYER', 'Logement')).toHaveClass(/rule-row-notify/);
+    // Every rule enabled; the first one cannot go up, the last one cannot go down
+    await expect(page.getByRole('switch', { name: tr('ruleEnabledOf', { rule: 'LOYER' }) })).toBeChecked();
+    await expect(page.getByRole('button', { name: tr('ruleMoveUpOf', { rule: 'SUPERMARCHE' }) })).toBeDisabled();
+    await expect(page.getByRole('button', { name: tr('ruleMoveDownOf', { rule: 'SALAIRE' }) })).toBeDisabled();
 
+    // Filtered: the order is not changed from a part of the list
     await page.getByRole('searchbox', { name: tr('ruleFilterPlaceholder') }).fill('super');
-    await expect(page.locator('.rule-chip')).toHaveCount(1);
-    await expect(rule(page, 'SUPERMARCHE')).toBeVisible();
+    await expect(page.locator('.rule-row')).toHaveCount(1);
+    await expect(rule(page, 'SUPERMARCHE', 'Supermarché')).toBeVisible();
+    await expect(page.getByText(tr('ruleOrderFiltered'))).toBeVisible();
+    await expect(page.locator('.rule-move')).toHaveCount(0);
+    // By its category too
+    await page.getByRole('searchbox', { name: tr('ruleFilterPlaceholder') }).fill('logement');
+    await expect(summaries(page)).toHaveText(['LOYER']);
 });
 
-test('adds a rule, applied at once to the existing transactions', async ({ adminPage: page, api }) => {
+test('adds a simple rule, previewed, then applied at once to the existing transactions', async ({ adminPage: page, api }) => {
     await openTab(page, tr('tabRules'));
     await page.getByRole('button', { name: tr('addRuleTitle') }).click();
 
     const modal = page.getByRole('dialog', { name: tr('addRuleTitle') });
-    await modal.getByLabel(new RegExp(tr('ruleKeyword'))).fill('BOULANGERIE');
+    await expect(modal.locator('.rule-count')).toContainText(tr('rulePreviewIncomplete'));
+    // One condition: no "all / at least one" choice, nothing to remove
+    await expect(modal.getByRole('group', { name: tr('ruleMatch') })).toHaveCount(0);
+    await expect(modal.getByRole('button', { name: tr('ruleConditionRemove', { number: 1 }) })).toHaveCount(0);
+    await expect(condition(modal, 1).getByLabel(tr('ruleConditionValue'))).toBeFocused();
+    await condition(modal, 1).getByLabel(tr('ruleConditionValue')).fill('boulangerie');
     await pickCategory(modal, 'Alimentation');
+    // Counted once the typing stops, announced politely
+    await expect(modal.locator('.rule-count')).toHaveAttribute('aria-live', 'polite');
+    await expect(modal.locator('.rule-count')).toContainText(tr('rulePreview', { count: 1, categorized: 0 }));
+    await expect(modal.locator('.rule-samples li')).toHaveCount(1);
+    await expect(modal.locator('.rule-samples')).toContainText('CB BOULANGERIE PAUL');
     await modal.getByRole('button', { name: tr('save') }).click();
 
     await expect(page.locator('.toast')).toHaveText(tr('ruleSavedApplied', { count: 1 }));
-    await expect(rule(page, 'BOULANGERIE')).toBeVisible();
-
-    const { month, year } = currentMonth();
-    const transactions = await (await api.get(`/api/transaction?month=${month}&year=${year}`)).json();
-    expect(Number(transactions.find(t => t.label === 'CB BOULANGERIE PAUL').category)).toBe(1);
+    // Added after the others
+    await expect(summaries(page)).toHaveText(['SUPERMARCHE', 'RESTAURANT', 'LOYER', 'SALAIRE', 'BOULANGERIE']);
+    expect((await categories(api))('CB BOULANGERIE PAUL')).toBe(1);
 });
 
-test('refuses a rule without keyword', async ({ adminPage: page }) => {
+test('refuses a rule whose condition has no value', async ({ adminPage: page }) => {
     await openTab(page, tr('tabRules'));
     await page.getByRole('button', { name: tr('addRuleTitle') }).click();
 
@@ -52,18 +88,21 @@ test('refuses a rule without keyword', async ({ adminPage: page }) => {
     await expect(page.getByRole('dialog')).toBeVisible();
 });
 
-test('refuses a rule already existing, with a message readable above the modal', async ({ adminPage: page }) => {
+test('refuses an invalid amount, with a message readable above the modal', async ({ adminPage: page }) => {
     await openTab(page, tr('tabRules'));
     await page.getByRole('button', { name: tr('addRuleTitle') }).click();
 
     const modal = page.getByRole('dialog', { name: tr('addRuleTitle') });
-    await modal.getByLabel(new RegExp(tr('ruleKeyword'))).fill('LOYER');
+    await condition(modal, 1).getByLabel(tr('ruleConditionField')).selectOption('amount');
+    await condition(modal, 1).getByLabel(tr('ruleConditionAmount', { currency: '€' })).fill('dix');
     await pickCategory(modal, 'Alimentation');
+    // No count for an amount that is not one
+    await expect(modal.locator('.rule-count')).toContainText(tr('rulePreviewIncomplete'));
     await modal.getByRole('button', { name: tr('save') }).click();
 
     const toast = page.locator('.toast');
     // In the language of the portal (French), not the English message of the API (#366)
-    await expect(toast).toHaveText(tr('apiErrors.keyword_exists'));
+    await expect(toast).toHaveText(tr('apiErrors.rule_amount_invalid'));
     await expect(modal).toBeVisible();
     // In front of the modal and its blurred background (#364), not only in the page
     // (elementFromPoint skips it otherwise: a message does not catch the clicks)
@@ -79,28 +118,142 @@ test('refuses a rule already existing, with a message readable above the modal',
 
 test('modifies a rule, showing the transactions it matches', async ({ adminPage: page }) => {
     await openTab(page, tr('tabRules'));
-    await rule(page, 'LOYER').click();
+    await rule(page, 'LOYER', 'Logement').click();
 
     const modal = page.getByRole('dialog', { name: tr('editRule') });
-    await expect(modal.locator('.rule-count')).toContainText(tr('ruleCount', { count: 3, categorized: 3 }));
+    await expect(condition(modal, 1).getByLabel(tr('ruleConditionValue'))).toHaveValue('LOYER');
+    await expect(modal.locator('.rule-count')).toContainText(tr('rulePreview', { count: 3, categorized: 3 }));
     await expect(modal.getByLabel(tr('ruleNotifyLabel'))).toBeChecked();
+    await expect(modal.getByLabel(tr('ruleEnabledLabel'))).toBeChecked();
+    await expect(modal.getByLabel(tr('ruleEnabledLabel'))).toHaveAccessibleDescription(tr('ruleEnabledHelp'));
     // Push or email, as the user chose: the option does not say push only
     await expect(modal.getByLabel('Envoyer une notification', { exact: true })).toBeVisible();
 
     await modal.getByLabel(tr('ruleNotifyLabel')).uncheck();
     await modal.getByRole('button', { name: tr('save') }).click();
     await expect(modal).toHaveCount(0);
-    await expect(rule(page, 'LOYER').locator('.rule-notify')).toHaveCount(0);
-    await expect(rule(page, 'LOYER')).not.toHaveClass(/rule-chip-notify/);
+    await expect(row(page, 'LOYER', 'Logement').locator('.rule-notify')).toHaveCount(0);
+    await expect(row(page, 'LOYER', 'Logement')).not.toHaveClass(/rule-row-notify/);
+});
+
+test('a rule with several conditions, all of them or at least one, shown by its summary', async ({ adminPage: page, api }) => {
+    await openTab(page, tr('tabRules'));
+    await page.getByRole('button', { name: tr('addRuleTitle') }).click();
+    const modal = page.getByRole('dialog', { name: tr('addRuleTitle') });
+
+    // Label starts with CB, amount < 50, debit
+    await condition(modal, 1).getByLabel(tr('ruleConditionOperator')).selectOption('starts_with');
+    await condition(modal, 1).getByLabel(tr('ruleConditionValue')).fill('cb');
+    await modal.getByRole('button', { name: tr('ruleConditionAdd') }).click();
+    await expect(condition(modal, 2).getByLabel(tr('ruleConditionField'))).toBeFocused();
+    await condition(modal, 2).getByLabel(tr('ruleConditionField')).selectOption('amount');
+    await condition(modal, 2).getByLabel(tr('ruleConditionOperator')).selectOption('<');
+    await condition(modal, 2).getByLabel(tr('ruleConditionAmount', { currency: '€' })).fill('50');
+    await modal.getByRole('button', { name: tr('ruleConditionAdd') }).click();
+    await condition(modal, 3).getByLabel(tr('ruleConditionField')).selectOption('direction');
+    // A direction has no comparison, its value is debit or credit
+    await expect(condition(modal, 3).getByLabel(tr('ruleConditionOperator'))).toHaveCount(0);
+    await expect(condition(modal, 3).getByLabel(tr('ruleConditionDirection'))).toHaveValue('debit');
+    await pickCategory(modal, 'Alimentation');
+
+    // Every condition: the bakery and the restaurant (whatever the other rules)
+    const match = modal.getByRole('group', { name: tr('ruleMatch') });
+    await expect(match.getByLabel(tr('ruleMatch_all'))).toBeChecked();
+    await expect(modal.locator('.rule-count')).toContainText(tr('rulePreview', { count: 2, categorized: 0 }));
+    // At least one: every expense
+    await match.getByLabel(tr('ruleMatch_any')).check();
+    await expect(modal.locator('.rule-count')).toContainText(tr('rulePreview', { count: 8, categorized: 0 }));
+    await match.getByLabel(tr('ruleMatch_all')).check();
+    await expect(modal.locator('.rule-count')).toContainText(tr('rulePreview', { count: 2, categorized: 0 }));
+    expect(await contrastProblems(page, tr('addRuleTitle'))).toEqual([]);
+
+    await modal.getByRole('button', { name: tr('save') }).click();
+    // Only the bakery: the restaurant stays with the RESTAURANT rule, placed before
+    await expect(page.locator('.toast')).toHaveText(tr('ruleSavedApplied', { count: 1 }));
+    const summary = `Libellé commence par « CB » et montant < ${euros(50)} et débit`;
+    await expect(rule(page, summary, 'Alimentation')).toBeVisible();
+    const category = await categories(api);
+    expect([category('CB BOULANGERIE PAUL'), category('CB RESTAURANT LE PETIT ZINC')]).toEqual([1, 3]);
+
+    // Opened again: its conditions; one removed, the focus on the condition at its place
+    await rule(page, summary, 'Alimentation').click();
+    const edit = page.getByRole('dialog', { name: tr('editRule') });
+    await expect(condition(edit, 2).getByLabel(tr('ruleConditionAmount', { currency: '€' }))).toHaveValue('50.00');
+    await expect(condition(edit, 2).getByLabel(tr('ruleConditionOperator'))).toHaveValue('<');
+    await edit.getByRole('button', { name: tr('ruleConditionRemove', { number: 2 }) }).click();
+    await expect(edit.locator('fieldset.rule-condition')).toHaveCount(2);
+    await expect(condition(edit, 2).getByLabel(tr('ruleConditionField'))).toBeFocused();
+    await expect(condition(edit, 2).getByLabel(tr('ruleConditionField'))).toHaveValue('direction');
+    await edit.getByRole('button', { name: tr('save') }).click();
+    await expect(rule(page, 'Libellé commence par « CB » et débit', 'Alimentation')).toBeVisible();
+
+    const saved = (await (await api.get('/api/rule')).json()).at(-1);
+    expect([saved.match, saved.conditions]).toEqual(['all', [
+        { field: 'label', operator: 'starts_with', value: 'CB' }, { field: 'direction', operator: '=', value: 'debit' }
+    ]]);
+});
+
+test('changes the order of the rules with the keyboard, saved for the household', async ({ adminPage: page, api }) => {
+    await openTab(page, tr('tabRules'));
+    const up = page.getByRole('button', { name: tr('ruleMoveUpOf', { rule: 'SALAIRE' }) });
+    await expect(up).toHaveAccessibleDescription(tr('ruleOrderHelp'));
+    const announcement = page.locator('.tab-panel [aria-live="polite"]').filter({ hasText: /\S/ });
+
+    // SALAIRE up by one place: the focus stays on its button, its place announced
+    await up.focus();
+    await page.keyboard.press('Enter');
+    await expect(announcement).toHaveText(tr('ruleMoved', { rule: 'SALAIRE', position: 3, count: 4 }));
+    await expect(summaries(page)).toHaveText(['SUPERMARCHE', 'RESTAURANT', 'SALAIRE', 'LOYER']);
+    await expect(up).toBeFocused();
+    await page.keyboard.press('Space');
+    await expect(announcement).toHaveText(tr('ruleMoved', { rule: 'SALAIRE', position: 2, count: 4 }));
+    await page.keyboard.press('Enter');
+    await expect(announcement).toHaveText(tr('ruleMoved', { rule: 'SALAIRE', position: 1, count: 4 }));
+    await expect(summaries(page)).toHaveText(['SALAIRE', 'SUPERMARCHE', 'RESTAURANT', 'LOYER']);
+    // At the top, its "up" button disabled: the focus goes to its "down" button
+    await expect(up).toBeDisabled();
+    await expect(page.getByRole('button', { name: tr('ruleMoveDownOf', { rule: 'SALAIRE' }) })).toBeFocused();
+
+    // LOYER down... it is the last one; RESTAURANT down instead
+    await page.getByRole('button', { name: tr('ruleMoveDownOf', { rule: 'RESTAURANT' }) }).click();
+    await expect(summaries(page)).toHaveText(['SALAIRE', 'SUPERMARCHE', 'LOYER', 'RESTAURANT']);
+
+    // Saved: the API and a new load of the tab give the same order
+    await expect.poll(async () => (await (await api.get('/api/rule')).json()).map(r => r.conditions[0].value))
+        .toEqual(['SALAIRE', 'SUPERMARCHE', 'LOYER', 'RESTAURANT']);
+    await page.reload();
+    await openTab(page, tr('tabRules'));
+    await expect(summaries(page)).toHaveText(['SALAIRE', 'SUPERMARCHE', 'LOYER', 'RESTAURANT']);
+});
+
+test('disables a rule and enables it again from the list, with the keyboard', async ({ adminPage: page, api }) => {
+    await openTab(page, tr('tabRules'));
+    const toggle = page.getByRole('switch', { name: tr('ruleEnabledOf', { rule: 'LOYER' }) });
+
+    await toggle.focus();
+    await page.keyboard.press('Space');
+    await expect(page.locator('.toast')).toHaveText(tr('ruleDisabledToast'));
+    await expect(toggle).not.toBeChecked();
+    await expect(row(page, 'LOYER', 'Logement')).toHaveClass(/rule-row-disabled/);
+    await expect(row(page, 'LOYER', 'Logement').locator('.rule-state')).toHaveText(tr('ruleStateDisabled'));
+    expect(Number((await (await api.get('/api/rule')).json()).find(r => r.conditions[0].value === 'LOYER').enabled)).toBe(0);
+    expect(await contrastProblems(page, `${tr('tabRules')} (${tr('ruleStateDisabled')})`)).toEqual([]);
+
+    // Enabled again: applied at once (the rents kept their category meanwhile)
+    await toggle.focus();
+    await page.keyboard.press('Space');
+    await expect(page.locator('.toast')).toHaveText(tr('ruleEnabledApplied', { count: 0 }));
+    await expect(toggle).toBeChecked();
+    await expect(row(page, 'LOYER', 'Logement')).not.toHaveClass(/rule-row-disabled/);
 });
 
 test('deletes a rule', async ({ adminPage: page }) => {
     await openTab(page, tr('tabRules'));
-    await rule(page, 'SALAIRE').click();
+    await rule(page, 'SALAIRE', 'Salaire').click();
 
     await page.getByRole('dialog').getByRole('button', { name: tr('deleteRule') }).click();
     await expect(page.locator('.toast')).toHaveText(tr('ruleDeleted'));
-    await expect(rule(page, 'SALAIRE')).toHaveCount(0);
+    await expect(rule(page, 'SALAIRE', 'Salaire')).toHaveCount(0);
     await expect(page.getByRole('heading', { name: tr('rulesCount', { count: 3 }) })).toBeVisible();
 });
 
@@ -145,14 +298,12 @@ test('keeps the existing categories: the rules only categorize the uncategorized
     await page.getByRole('button', { name: tr('addRuleTitle') }).click();
     const modal = page.getByRole('dialog', { name: tr('addRuleTitle') });
     await expect(modal.getByText(tr('ruleAppliesToUncategorized'))).toBeVisible();
-    await modal.getByLabel(new RegExp(tr('ruleKeyword'))).fill('CB');
+    await condition(modal, 1).getByLabel(tr('ruleConditionValue')).fill('CB');
     await pickCategory(modal, 'Alimentation');
     await modal.getByRole('button', { name: tr('save') }).click();
     await expect(page.locator('.toast')).toHaveText(tr('ruleSavedApplied', { count: 1 }));
 
-    const { month, year } = currentMonth();
-    const transactions = await (await api.get(`/api/transaction?month=${month}&year=${year}`)).json();
-    const category = label => Number(transactions.find(t => t.label === label).category);
+    const category = await categories(api);
     expect([category('CB BOULANGERIE PAUL'), category('CB SUPERMARCHE CASINO'), category('CB RESTAURANT LE PETIT ZINC')]).toEqual([1, 2, 3]);
 
     await applyRules(page, 'applyRulesHelpUncategorized');
@@ -180,7 +331,15 @@ test('a refused change of the switch shows it again as it was', async ({ adminPa
     await expect(page.getByText(tr('rulesKeepCategorizedOffHelp'))).toBeVisible();
 });
 
-test('two rules with the same keyword, one with an amount: PAYPAL of 10 € goes to Spotify', async ({ adminPage: page, api }) => {
+test('a refused move puts the rules back in their order', async ({ adminPage: page }) => {
+    await page.route('**/api/rule/order', route => route.fulfill({ status: 409, json: { error: 'The rules with conditions need the pending database migrations', error_code: 'rule_migration' } }));
+    await openTab(page, tr('tabRules'));
+    await page.getByRole('button', { name: tr('ruleMoveUpOf', { rule: 'SALAIRE' }) }).click();
+    await expect(page.locator('.toast')).toHaveText(tr('apiErrors.rule_migration'));
+    await expect(summaries(page)).toHaveText(['SUPERMARCHE', 'RESTAURANT', 'LOYER', 'SALAIRE']);
+});
+
+test('two rules with the same keyword, one with an amount: placed first, PAYPAL of 10 € goes to Spotify', async ({ adminPage: page, api }) => {
     // Two PayPal payments of the month, uncategorized, and a Spotify category
     const now = new Date();
     const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
@@ -193,47 +352,41 @@ test('two rules with the same keyword, one with an amount: PAYPAL of 10 € goes
     // PAYPAL, any amount: Alimentation
     await page.getByRole('button', { name: tr('addRuleTitle') }).click();
     let modal = page.getByRole('dialog', { name: tr('addRuleTitle') });
-    await modal.getByLabel(new RegExp(tr('ruleKeyword'))).fill('PAYPAL');
-    await expect(modal.getByLabel(tr('ruleAmount'))).toHaveAccessibleDescription(tr('ruleAmountHelp'));
+    await condition(modal, 1).getByLabel(tr('ruleConditionValue')).fill('PAYPAL');
+    await expect(condition(modal, 1).getByLabel(tr('ruleConditionValue'))).toHaveAccessibleDescription(tr('ruleConditionsHelp'));
     await pickCategory(modal, 'Alimentation');
     await modal.getByRole('button', { name: tr('save') }).click();
     await expect(page.locator('.toast')).toHaveText(tr('ruleSavedApplied', { count: 2 }));
 
-    // PAYPAL of 10 €: Spotify, it wins over the rule without amount
+    // PAYPAL of 10 €: Spotify, added after the rule without amount but placed before it
     await page.getByRole('button', { name: tr('addRuleTitle') }).click();
     modal = page.getByRole('dialog', { name: tr('addRuleTitle') });
-    await modal.getByLabel(new RegExp(tr('ruleKeyword'))).fill('PAYPAL');
-    await modal.getByLabel(tr('ruleAmount')).fill('10');
+    await condition(modal, 1).getByLabel(tr('ruleConditionValue')).fill('PAYPAL');
+    await modal.getByRole('button', { name: tr('ruleConditionAdd') }).click();
+    await condition(modal, 2).getByLabel(tr('ruleConditionField')).selectOption('amount');
+    await condition(modal, 2).getByLabel(tr('ruleConditionAmount', { currency: '€' })).fill('10');
     await pickCategory(modal, 'Spotify');
-    expect(await contrastProblems(page, tr('addRuleTitle'))).toEqual([]);
+    await expect(modal.locator('.rule-count')).toContainText(tr('rulePreview', { count: 1, categorized: 0 }));
     await modal.getByRole('button', { name: tr('save') }).click();
     await expect(page.locator('.toast')).toHaveText(tr('ruleSavedApplied', { count: 1 }));
 
-    // Listed with its amount, readable at rest and on hover
-    const withAmount = page.getByRole('button', { name: `${tr('editRule')} PAYPAL · 10,00 €`, exact: true });
-    await expect(withAmount).toHaveText(/PAYPAL\s*· 10,00 €/);
-    await expect(page.getByRole('button', { name: `${tr('editRule')} PAYPAL`, exact: true })).toBeVisible();
+    // Listed compactly with its amount, readable at rest and on hover
+    const withAmount = rule(page, `PAYPAL · ${euros(10)}`, 'Spotify');
+    await expect(withAmount).toContainText(`PAYPAL · ${euros(10)}`);
+    await expect(rule(page, 'PAYPAL', 'Alimentation')).toBeVisible();
     expect(await contrastProblems(page, tr('tabRules'))).toEqual([]);
 
-    const { month, year } = currentMonth();
-    const transactions = await (await api.get(`/api/transaction?month=${month}&year=${year}`)).json();
+    // Placed before the rule without amount, and applied at once: Spotify wins
+    const order = await summaries(page).allTextContents();
+    expect(order.indexOf(`PAYPAL · ${euros(10)}`)).toBeLessThan(order.indexOf('PAYPAL'));
+
     const spotify = (await (await api.get('/api/category')).json()).find(c => c.name === 'Spotify');
-    const category = label => Number(transactions.find(t => t.label === label).category);
+    const category = await categories(api);
     expect([category('PAYPAL SPOTIFY'), category('PAYPAL EBAY')]).toEqual([Number(spotify.id), 1]);
 
-    // The same keyword and amount again: refused, with its message
-    await page.getByRole('button', { name: tr('addRuleTitle') }).click();
-    modal = page.getByRole('dialog', { name: tr('addRuleTitle') });
-    await modal.getByLabel(new RegExp(tr('ruleKeyword'))).fill('paypal');
-    await modal.getByLabel(tr('ruleAmount')).fill('10,00');
-    await pickCategory(modal, 'Restaurant');
-    await modal.getByRole('button', { name: tr('save') }).click();
-    await expect(page.locator('.toast')).toHaveText(tr('apiErrors.rule_amount_exists', { amount: '10' }));
-    await modal.getByRole('button', { name: tr('cancel') }).click();
-
-    // Opened again: its amount in the field, the transactions it matches
+    // Opened again: its amount in the field
     await withAmount.click();
     modal = page.getByRole('dialog', { name: tr('editRule') });
-    await expect(modal.getByLabel(tr('ruleAmount'))).toHaveValue('10.00');
-    await expect(modal.locator('.rule-count')).toContainText(tr('ruleCount', { count: 1, categorized: 1 }));
+    await expect(condition(modal, 2).getByLabel(tr('ruleConditionAmount', { currency: '€' }))).toHaveValue('10.00');
+    await expect(modal.locator('.rule-count')).toContainText(tr('rulePreview', { count: 1, categorized: 1 }));
 });

@@ -384,15 +384,30 @@ Every user of the household creates and uses the tags.
 
 ## Rules (administrators) { #regles-administrateurs }
 
-Automatic categorization: a transaction whose label contains the keyword gets
-the chosen category. The tab shows the simple rules (keyword, optional amount); the
-[rules with conditions](fonctionnalites.md#regles-de-categorisation) created through the
-API apply too but are not listed there yet (their editor comes in a next version).
+Automatic categorization: a transaction that meets the conditions of a rule gets its
+category (see the [categorization rules](fonctionnalites.md#regles-de-categorisation)).
 
-- **+**: adds a rule (keyword + category or sub-category) in a modal. The
-  category picker shows the icon, the color and the parent of each category,
-  grouped by type (expenses, income, off-budget), with a search.
-- List of the rules grouped by category, filterable, with deletion.
+- **List of the rules in their order** (numbered), filterable by text or category: a
+  simple rule is shown by its keyword ("LOYER → Logement", with its amount if it has one),
+  the others by the summary of their conditions ("Label starts with "CB" and amount < 50.00
+  and debit → Food"). A bell marks the rules that notify.
+- **Order**: the **move up** and **move down** arrows of each rule (buttons, usable with
+  the keyboard) move the rule by one place; the order is saved for the whole household and
+  the new position is announced to screen readers. They are hidden while a filter is
+  typed. Changing the order applies nothing again: **Resynchronize** does.
+- **Switch** of each rule: disables it ("Disabled", struck through) or enables it again,
+  which applies it at once to the history.
+- **+**: adds a rule in a modal, also opened from the rule suggestion of a transaction (its
+  label as the keyword, selected to be shortened):
+  - **Conditions**: one line per condition (field label, amount or direction; comparison;
+    value), **Add a condition** (10 at most), the trash of a line removes it;
+  - with several conditions, **The rule applies when** every condition is met or at least
+    one;
+  - the **category**: the picker shows the icon, the color and the parent of each category,
+    grouped by type (expenses, income, off-budget), with a search;
+  - the **preview**, updated as soon as the typing stops: the number of transactions the
+    conditions match, how many are already in the category, and the 5 most recent ones;
+  - **Rule enabled** and **Send a notification** (see below).
 - **Resynchronize**: applies every rule to every transaction of the database,
   including those already categorized, and shows the number of recategorized transactions. Creating or
   editing a rule also applies it immediately to the whole history, except to the
@@ -401,12 +416,11 @@ API apply too but are not listed there yet (their editor comes in a next version
 - **Keep the existing categories** switch: when on, resynchronizing and creating or
   editing a rule only touch the transactions without a category or categorized by a rule (the button's help, the
   rule's window and the message shown say so).
-- A click on a rule opens its window: edit the keyword and the category, see how many
-  transactions contain the keyword (and how many are already in the category),
-  delete it (trash), and tick **Send a notification**: each new
-  synchronized transaction that matches the rule sends a notification to every
-  user of the household (bell on the rule), by push or by email depending on the
-  **Notifications** of each one's profile.
+- A click on a rule opens the same window: edit its conditions and its category, see its
+  preview, delete it (trash), and tick **Send a notification**: each new synchronized
+  transaction that matches the rule sends a notification to every user of the household,
+  by push or by email depending on the **Notifications** of each one's profile.
+- A read-only member has no Rules tab.
 
 ## Categories (administrators) { #categories-administrateurs }
 
@@ -414,7 +428,8 @@ Tree of categories (one level of sub-categories) grouped by type (expenses,
 income, off-budget). **+** adds a category, the pencil edits it (in a modal),
 the trash deletes it. The **+** of a top-level category row adds a
 sub-category: the modal opens with this parent and its type already chosen. The icon and the color are chosen among those that
-the mobile apps can display, with a preview. Deleting a category moves its
+the mobile apps can display, with a preview; a new sub-category takes the color of its
+parent, as long as no other one is chosen. Deleting a category moves its
 transactions to "Uncategorized" and deletes its budgets and rules; a category that has
 sub-categories cannot be deleted. The "Uncategorized" category (0) is
 protected.

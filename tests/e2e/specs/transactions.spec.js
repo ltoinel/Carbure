@@ -183,9 +183,12 @@ test('categorizes a transaction and proposes a rule', async ({ adminPage: page }
     // The rule modal opens on the rules tab, filled in
     await suggestion.getByRole('button', { name: tr('createRule') }).click();
     await expect(page.locator('.tabs .tab-button.active')).toHaveAccessibleName(tr('tabRules'));
-    await expect(page.locator('#rule-keyword')).toHaveValue('CB BOULANGERIE PAUL');
+    // One condition "label contains", focused to shorten it
+    const value = page.getByRole('dialog', { name: tr('addRuleTitle') }).getByLabel(tr('ruleConditionValue'));
+    await expect(value).toHaveValue('CB BOULANGERIE PAUL');
+    await expect(value).toBeFocused();
     await page.getByRole('button', { name: tr('save') }).click();
-    await expect(page.getByRole('button', { name: `${tr('editRule')} CB BOULANGERIE PAUL` })).toBeVisible();
+    await expect(page.getByRole('button', { name: tr('ruleEditOf', { rule: 'CB BOULANGERIE PAUL', category: 'Alimentation' }) })).toBeVisible();
 });
 
 test('a user categorizes without being offered a rule', async ({ userPage: page }) => {

@@ -9,12 +9,27 @@
 
 import { CATEGORY_ICONS, CATEGORY_COLORS } from '../utils/categoryIcons.js';
 
+/** Color of a new top-level category */
+const DEFAULT_COLOR = 'blue';
+
 /**
  * Empty category form
  * @returns {Object}
  */
 function emptyForm() {
-    return { id: null, name: '', parent_category: 0, type: 'DEBIT', icon: 'cart', color: 'blue' };
+    return { id: null, name: '', parent_category: 0, type: 'DEBIT', icon: 'cart', color: DEFAULT_COLOR };
+}
+
+/**
+ * Color of a new category under this parent: the color of the parent (#593), the
+ * default one at the top level or under a parent without color
+ * @param {Array<Object>} categories - Categories of the household
+ * @param {number} parentId - Parent chosen (0: top level)
+ * @returns {string}
+ */
+export function newCategoryColor(categories, parentId) {
+    const parent = parentId ? categories.find(c => Number(c.id) === Number(parentId)) : null;
+    return (parent && parent.color) || DEFAULT_COLOR;
 }
 
 /**
@@ -31,6 +46,8 @@ export function createCategoriesModule(getApiService) {
                 categoryForm: emptyForm(),
                 showCategoryModal: false,
                 savingCategory: false,
+                // A color picked by hand in the form: a change of parent keeps it
+                categoryColorPicked: false,
                 categoryIcons: CATEGORY_ICONS,
                 categoryColors: CATEGORY_COLORS
             };
@@ -112,6 +129,7 @@ export function createCategoriesModule(getApiService) {
                     icon: category.icon || '',
                     color: category.color || ''
                 };
+                this.categoryColorPicked = false;
                 this.showCategoryModal = true;
                 this.$nextTick(() => document.getElementById('category-name')?.focus());
             },
@@ -125,6 +143,26 @@ export function createCategoriesModule(getApiService) {
                 this.openCategoryModal();
                 this.categoryForm.parent_category = Number(parent.id);
                 this.categoryForm.type = parent.type;
+                this.followParentColor();
+            },
+
+            /**
+             * Picks the color of the category of the form
+             * @param {string} color - Color of the palette
+             */
+            pickCategoryColor(color) {
+                this.categoryForm.color = color;
+                this.categoryColorPicked = true;
+            },
+
+            /**
+             * A new category takes the color of its parent, until a color is picked by
+             * hand; a category modified keeps its own
+             */
+            followParentColor() {
+                if (this.categoryForm.id === null && !this.categoryColorPicked) {
+                    this.categoryForm.color = newCategoryColor(this.categories, this.categoryForm.parent_category);
+                }
             },
 
             /**

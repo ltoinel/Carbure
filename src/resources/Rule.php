@@ -84,8 +84,11 @@ final class Rule {
     }
 
     /**
-     * Add a categorization rule (administrators), tried after the others; it applies at
-     * once to the history (see apply()), where it is the first rule to match.
+     * Add a categorization rule (administrators), tried after the others; a simple rule
+     * with an amount (label contains + amount =) goes after the first rules with an amount
+     * and before the first one without, as the keyword rules were sorted, so that "PAYPAL ·
+     * 10.00" wins over "PAYPAL". It applies at once to the history (see apply()), where it is
+     * the first rule to match.
      *
      * @param int                  $category   The category given to the transactions matched
      * @param array<mixed>         $conditions The conditions: [{field: label|amount|direction, operator, value}]
@@ -101,7 +104,7 @@ final class Rule {
     {
         $fields = self::fields($category, $conditions, $match ?? 'all', $notify ?? false, $enabled ?? true);
         $id = Db::transaction(function () use ($fields): int {
-            $id = self::insert($fields, self::endPosition());
+            $id = self::insert($fields, self::isSimpleWithAmount($fields['conditions']) ? self::amountPosition(null) : self::endPosition());
             self::syncLegacy();
             return $id;
         });
@@ -420,6 +423,20 @@ final class Rule {
     {
         Db::executeMany("INSERT INTO category_rule_condition (rule, field, operator, value) VALUES (?, ?, ?, ?)", "isss",
             array_map(fn(array $condition): array => [$id, $condition['field'], $condition['operator'], $condition['value']], $conditions));
+    }
+
+    /**
+     * Whether conditions are those of a simple rule with an amount: "label contains" and
+     * "amount =", nothing else.
+     *
+     * @param list<array{field: string, operator: string, value: string}> $conditions The conditions
+     * @return bool True for a keyword with an amount
+     */
+    private static function isSimpleWithAmount(array $conditions): bool
+    {
+        $pairs = array_map(fn(array $condition): string => $condition['field'] . ' ' . $condition['operator'], $conditions);
+        sort($pairs);
+        return $pairs === ['amount =', 'label contains'];
     }
 
     /**

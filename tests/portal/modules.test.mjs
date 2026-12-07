@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createBudgetModule } from '../../portal/modules/budgetModule.js';
 import { createTransactionModule, recurringCalendar, similarLabelQuery } from '../../portal/modules/transactionModule.js';
-import { createRulesModule, ruleAmountText } from '../../portal/modules/rulesModule.js';
+import { createRulesModule, ruleAmountText, simpleRule, conditionsComplete, moveRule, emptyCondition, ruleOperatorKey } from '../../portal/modules/rulesModule.js';
 import { agentConfigurations, createAgentsModule } from '../../portal/modules/agentsModule.js';
 import { createRequire } from 'node:module';
 
@@ -1499,7 +1499,7 @@ test('rules: keep the existing categories, loaded, switched and reflected in the
     let refuse = false;
     const sent = [];
     const api = {
-        fetchRules: async () => [{ id: 1, keyword: 'EDF', category: 3, category_name: 'Énergie', notify: 0 }],
+        fetchRules: async () => [{ id: 1, category: 3, category_name: 'Énergie', notify: 0, match: 'all', enabled: 1, conditions: [{ field: 'label', operator: 'contains', value: 'EDF' }] }],
         fetchCategories: async () => CATEGORIES,
         fetchRuleSettings: async () => ({ keep_categorized: keep }),
         updateRuleSettings: async value => {
@@ -1832,36 +1832,214 @@ test('toggleSelectAll stops at the selection limit', () => {
     assert.equal(context.allDisplayedSelected, true);
 });
 
-test('rules: the optional amount, shown with 2 decimals, sent with the rule and read by the screen readers', async () => {
+test('rules: simple rules shown by their keyword, the others by their conditions', () => {
     assert.equal(ruleAmountText(null), '');
     assert.equal(ruleAmountText(undefined), '');
     assert.equal(ruleAmountText(10), '10.00');
     assert.equal(ruleAmountText('9.5'), '9.50');
 
+    const label = value => ({ field: 'label', operator: 'contains', value });
+    assert.deepEqual(simpleRule({ match: 'all', conditions: [label('PAYPAL')] }), { keyword: 'PAYPAL', amount: null });
+    assert.deepEqual(simpleRule({ match: 'all', conditions: [label('PAYPAL'), { field: 'amount', operator: '=', value: '10.00' }] }), { keyword: 'PAYPAL', amount: '10.00' });
+    // Disabled: still shown compactly
+    assert.deepEqual(simpleRule({ match: 'all', enabled: 0, conditions: [label('EDF')] }), { keyword: 'EDF', amount: null });
+    assert.equal(simpleRule({ match: 'any', conditions: [label('PAYPAL'), { field: 'amount', operator: '=', value: '10.00' }] }), null);
+    assert.equal(simpleRule({ match: 'all', conditions: [label('A'), label('B')] }), null);
+    assert.equal(simpleRule({ match: 'all', conditions: [{ field: 'label', operator: 'starts_with', value: 'CB' }] }), null);
+    assert.equal(simpleRule({ match: 'all', conditions: [label('AMAZON'), { field: 'amount', operator: '>', value: '50.00' }] }), null);
+    assert.equal(simpleRule({ conditions: [] }), null);
+
+    const module = createRulesModule(() => null);
+    const texts = {
+        ruleSummaryLabel: 'label {operator} "{value}"', ruleSummaryAmount: 'amount {operator} {amount}', ruleOperator_starts_with: 'starts with',
+        ruleOperator_contains: 'contains', ruleDirection_debit: 'debit', ruleJoinAll: 'and', ruleJoinAny: 'or'
+    };
+    const context = {
+        ...module.methods, intlLocale: 'en', currencySymbol: '€',
+        t: (key, params = {}) => (texts[key] || key).replace(/\{(\w+)\}/g, (m, name) => params[name]),
+        formatAmount: amount => Number(amount).toFixed(2).replace('.', ','),
+    };
+    for (const [name, method] of Object.entries(module.methods)) {
+        context[name] = method.bind(context);
+    }
+    assert.equal(context.ruleLabel({ match: 'all', conditions: [label('PAYPAL')] }), 'PAYPAL');
+    assert.equal(context.ruleLabel({ match: 'all', conditions: [label('PAYPAL'), { field: 'amount', operator: '=', value: '10' }] }), 'PAYPAL · 10,00 €');
+    assert.equal(context.ruleLabel({ match: 'all', conditions: [label('AMAZON'), { field: 'amount', operator: '>=', value: '50.00' }, { field: 'direction', operator: '=', value: 'debit' }] }),
+        'Label contains "AMAZON" and amount ≥ 50,00 € and debit');
+    assert.equal(context.ruleLabel({ match: 'any', conditions: [{ field: 'label', operator: 'starts_with', value: 'CB' }, label('PAYPAL')] }),
+        'Label starts with "CB" or label contains "PAYPAL"');
+    assert.equal(context.ruleIsSimple({ match: 'all', conditions: [label('EDF')] }), true);
+    assert.deepEqual(context.ruleOperators('amount'), ['=', '<>', '<', '<=', '>', '>=']);
+    assert.equal(ruleOperatorKey('amount', '<='), 'ruleOperator_le');
+    assert.equal(ruleOperatorKey('label', 'not_contains'), 'ruleOperator_not_contains');
+    assert.equal(context.ruleEnabled({ enabled: '0' }), false);
+    assert.equal(context.ruleEnabled({ enabled: 1 }), true);
+});
+
+test('rules: the editor adds, changes and removes conditions, sends them to /rule', async () => {
+    assert.deepEqual(emptyCondition(), { field: 'label', operator: 'contains', value: '' });
+    assert.deepEqual(emptyCondition('direction'), { field: 'direction', operator: '=', value: 'debit' });
+    assert.equal(conditionsComplete([{ field: 'label', value: ' ' }]), false);
+    assert.equal(conditionsComplete([]), false);
+    assert.equal(conditionsComplete([{ field: 'label', value: 'EDF' }, { field: 'direction', value: 'credit' }]), true);
+
     const sent = [];
     const api = {
-        createRule: async (...args) => { sent.push(['create', ...args]); return { applied: 1 }; },
-        updateRule: async (...args) => { sent.push(['update', ...args]); return { applied: 0 }; },
+        createRule: async rule => { sent.push(['create', rule]); return { applied: 1 }; },
+        updateRule: async (id, rule) => { sent.push(['update', id, rule]); return { applied: 0 }; },
         fetchRules: async () => [],
-        countRule: async () => ({ matching: 1, categorized: 1 }),
     };
     const module = createRulesModule(() => api);
-    const context = {
-        ...module.data(), ...module.methods, apiErrorText, t: key => key, showToast: () => {}, $nextTick: () => {},
-        formatAmount: amount => Number(amount).toFixed(2).replace('.', ','), currencySymbol: '€',
+    const toasts = [];
+    const context = { ...module.data(), apiErrorText, t: (key, params) => (params ? `${key}:${params.count}` : key), showToast: message => toasts.push(message), $nextTick: () => {} };
+    for (const [name, method] of Object.entries(module.methods)) {
+        context[name] = method.bind(context);
+    }
+    Object.defineProperty(context, 'ruleConditionsFull', { get: () => context.ruleForm.conditions.length >= 10 });
+
+    // From a transaction: its label as the keyword
+    context.openRuleModal({ keyword: 'CB BOULANGERIE PAUL', category: 1 });
+    clearTimeout(context.rulePreviewTimer);
+    assert.deepEqual(context.ruleForm.conditions, [{ field: 'label', operator: 'contains', value: 'CB BOULANGERIE PAUL' }]);
+    assert.equal(context.ruleForm.enabled, true);
+
+    // An amount, then a direction: its operator and value follow the field
+    context.addRuleCondition();
+    context.ruleForm.conditions[1].field = 'amount';
+    context.changeRuleConditionField(context.ruleForm.conditions[1]);
+    assert.deepEqual(context.ruleForm.conditions[1], { field: 'amount', operator: '=', value: '' });
+    context.ruleForm.conditions[1].operator = '>';
+    context.ruleForm.conditions[1].value = ' 50,5 ';
+    context.addRuleCondition();
+    context.ruleForm.conditions[2].field = 'direction';
+    context.changeRuleConditionField(context.ruleForm.conditions[2]);
+    context.ruleForm.match = 'any';
+    context.ruleForm.notify = true;
+    await context.saveRule();
+    assert.deepEqual(sent.at(-1), ['create', {
+        category: 1, match: 'any', notify: true, enabled: true,
+        conditions: [{ field: 'label', operator: 'contains', value: 'CB BOULANGERIE PAUL' }, { field: 'amount', operator: '>', value: '50,5' }, { field: 'direction', operator: '=', value: 'debit' }]
+    }]);
+    assert.equal(toasts.at(-1), 'ruleSavedApplied:1');
+    assert.equal(context.showRuleModal, false);
+
+    // Ten conditions at most; the last one is never removed
+    context.openRuleModal();
+    clearTimeout(context.rulePreviewTimer);
+    for (let i = 0; i < 12; i++) {
+        context.addRuleCondition();
+    }
+    assert.equal(context.ruleForm.conditions.length, 10);
+    for (let i = 0; i < 12; i++) {
+        context.removeRuleCondition(0);
+    }
+    assert.equal(context.ruleForm.conditions.length, 1);
+    // A condition without value: refused before the API
+    await context.saveRule();
+    assert.equal(toasts.at(-1), 'ruleRequired');
+
+    // A saved rule: its amount with 2 decimals, saved disabled
+    context.openRuleModal({ id: 4, category: 3, notify: 0, match: 'all', enabled: 1, conditions: [{ field: 'label', operator: 'contains', value: 'PAYPAL' }, { field: 'amount', operator: '=', value: 10 }] });
+    clearTimeout(context.rulePreviewTimer);
+    assert.equal(context.ruleForm.conditions[1].value, '10.00');
+    context.ruleForm.enabled = false;
+    await context.saveRule();
+    assert.deepEqual(sent.at(-1), ['update', 4, {
+        category: 3, match: 'all', notify: false, enabled: false,
+        conditions: [{ field: 'label', operator: 'contains', value: 'PAYPAL' }, { field: 'amount', operator: '=', value: '10.00' }]
+    }]);
+    assert.equal(toasts.at(-1), 'ruleSavedDisabled');
+});
+
+test('rules: the preview is asked once the typing stops, the older answers ignored', async () => {
+    const asked = [];
+    const answers = [];
+    const api = { previewRule: (conditions, match, category) => new Promise(resolve => { asked.push({ conditions, match, category }); answers.push(resolve); }) };
+    const module = createRulesModule(() => api);
+    const context = { ...module.data(), $nextTick: () => {} };
+    for (const [name, method] of Object.entries(module.methods)) {
+        context[name] = method.bind(context);
+    }
+
+    // Nothing asked while a condition is empty
+    context.openRuleModal();
+    await context.previewRule();
+    assert.equal(asked.length, 0);
+    assert.equal(context.rulePreview, null);
+
+    context.ruleForm.conditions[0].value = ' EDF ';
+    context.ruleForm.category = 3;
+    const first = context.previewRule();
+    const second = context.previewRule();
+    assert.deepEqual(asked[0], { conditions: [{ field: 'label', operator: 'contains', value: 'EDF' }], match: 'all', category: 3 });
+    assert.equal(context.rulePreviewLoading, true);
+    answers[1]({ matching: 2, categorized: 1, samples: [] });
+    await second;
+    answers[0]({ matching: 99, categorized: 0, samples: [] });
+    await first;
+    assert.deepEqual(context.rulePreview, { matching: 2, categorized: 1, samples: [] });
+    assert.equal(context.rulePreviewLoading, false);
+
+    // Debounced: one call for several changes
+    context.scheduleRulePreview(5);
+    context.scheduleRulePreview(5);
+    await new Promise(resolve => setTimeout(resolve, 20));
+    assert.equal(asked.length, 3);
+    context.closeRuleModal();
+    assert.equal(context.showRuleModal, false);
+});
+
+test('rules: moved up and down, the order saved, refused: put back', async () => {
+    assert.deepEqual(moveRule([1, 2, 3], 0, 2), [2, 3, 1]);
+    const list = [1, 2];
+    assert.equal(moveRule(list, 0, -1), list);
+
+    let refuse = false;
+    const orders = [];
+    const rule = (id, value) => ({ id, category: 1, notify: 0, match: 'all', enabled: 1, conditions: [{ field: 'label', operator: 'contains', value }] });
+    const api = {
+        setRuleOrder: async ids => {
+            orders.push(ids);
+            if (refuse) {
+                throw new Error('refused');
+            }
+            return ids.map(id => context.rules.find(r => r.id === id));
+        },
+        updateRule: async () => ({ applied: 3 }),
     };
-    assert.equal(context.ruleLabel({ keyword: 'PAYPAL', amount: null }), 'PAYPAL');
-    assert.equal(context.ruleLabel({ keyword: 'PAYPAL', amount: 10 }), 'PAYPAL · 10,00 €');
+    const module = createRulesModule(() => api);
+    const toasts = [];
+    const context = {
+        ...module.data(), apiErrorText, t: (key, params) => (params ? `${key}:${JSON.stringify(params)}` : key), showToast: message => toasts.push(message),
+        $nextTick: () => {}, formatAmount: String, currencySymbol: '€', intlLocale: 'fr'
+    };
+    for (const [name, method] of Object.entries(module.methods)) {
+        context[name] = method.bind(context);
+    }
+    context.rules = [rule(1, 'EDF'), rule(2, 'LOYER'), rule(3, 'SALAIRE')];
 
-    context.openRuleModal({ id: 4, keyword: 'PAYPAL', category: 3, notify: 0, amount: 10 });
-    assert.equal(context.newRule.amount, '10.00');
-    await context.addRule();
-    assert.deepEqual(sent.at(-1), ['update', 4, 'PAYPAL', 3, false, '10.00']);
+    await context.moveRuleBy(context.rules[2], -1);
+    assert.deepEqual(orders.at(-1), [1, 3, 2]);
+    assert.deepEqual(context.rules.map(r => r.id), [1, 3, 2]);
+    assert.equal(context.ruleOrderAnnouncement, 'ruleMoved:{"rule":"SALAIRE","position":2,"count":3}');
+    // Already the first: nothing sent
+    await context.moveRuleBy(context.rules[0], -1);
+    assert.equal(orders.length, 1);
 
-    context.openRuleModal({ keyword: 'PAYPAL', category: 1 });
-    assert.equal(context.newRule.amount, '');
-    await context.addRule();
-    assert.deepEqual(sent.at(-1), ['create', 'PAYPAL', 1, false, '']);
+    refuse = true;
+    await context.moveRuleBy(context.rules[0], 1);
+    assert.deepEqual(context.rules.map(r => r.id), [1, 3, 2]);
+    assert.equal(toasts.at(-1), 'refused');
+
+    // Switched off, then on again (applied at once)
+    await context.toggleRuleEnabled(context.rules[0]);
+    assert.equal(context.rules[0].enabled, 0);
+    assert.equal(toasts.at(-1), 'ruleDisabledToast');
+    const event = { target: { checked: false } };
+    await context.toggleRuleEnabled(context.rules[0], event);
+    assert.equal(context.rules[0].enabled, 1);
+    assert.equal(event.target.checked, true);
+    assert.equal(toasts.at(-1), 'ruleEnabledApplied:{"count":3}');
 });
 
 test('budget: the own item of a parent lists only its transactions, without going into it again (#492)', async () => {
