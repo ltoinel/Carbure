@@ -34,6 +34,12 @@ upgrade of the package takes care of them (see
 - **Administration → Devices**: every device of the instance, and their removal.
 - The **Checked transaction** box sits at the top of the window of a transaction, next to the amount.
 - The banner of a new release stands out more and closes with one click.
+- **Administration → Lab**: experimental options, off by default. The first one flags the
+  transactions whose label is listed in [ScamPrint](https://github.com/ltoinel/ScamPrint),
+  an open referential of bank labels reported as fraudulent: a **Reported** badge in the
+  list, advice and where to report the fraud in the detail, and a notification to the
+  household. It is a signal, not a verdict; nothing about the instance is sent.
+- A new sub-category takes the color of its parent category.
 
 **Fixes**
 
@@ -54,6 +60,8 @@ upgrade of the package takes care of them (see
 - **AI agent (MCP)**: the token in the URL (`?token=`) is refused by default, and a portal
   session is never accepted there.
 - The last administrator can no longer be removed or demoted.
+- The Docker image ships the Alpine fixes released since 1.13.0
+  (OpenSSL, BusyBox, libxml2, Expat, nginx).
 
 **When upgrading**
 

@@ -36,6 +36,13 @@ Sauvegardez la base avant chaque mise à jour.
 - **Administration → Appareils** : tous les appareils de l'instance, et leur suppression.
 - La case **Transaction vérifiée** est en haut de la fenêtre d'une transaction, à côté du montant.
 - Le bandeau d'une nouvelle version se remarque mieux et se ferme d'un clic.
+- **Administration → Labo** : des options expérimentales, désactivées par défaut. La
+  première signale les transactions dont le libellé figure dans
+  [ScamPrint](https://github.com/ltoinel/ScamPrint), un référentiel ouvert de libellés
+  bancaires signalés comme frauduleux : un badge **Signalé** dans la liste, des conseils et
+  où signaler la fraude dans le détail, et une notification au foyer. C'est un signal, pas
+  un verdict ; rien sur l'instance n'est envoyé.
+- Une nouvelle sous-catégorie prend la couleur de sa catégorie parente.
 
 **Corrections**
 
@@ -57,6 +64,8 @@ Sauvegardez la base avant chaque mise à jour.
 - **Agent IA (MCP)** : le jeton dans l'URL (`?token=`) est refusé par défaut, et une
   session du portail n'y est jamais acceptée.
 - Le dernier administrateur ne peut plus être supprimé ni rétrogradé.
+- L'image Docker embarque les correctifs Alpine publiés depuis la 1.13.0
+  (OpenSSL, BusyBox, libxml2, Expat, nginx).
 
 **À la mise à jour**
 
